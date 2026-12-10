@@ -6,7 +6,7 @@ import { signOutStudioAction } from "../actions/auth";
 import {
   IconHome, IconBag, IconScissors, IconSparkles, IconTag, IconBolt,
   IconImage, IconLayers, IconBell, IconCalendar, IconBox, IconList,
-  IconFolder, IconCog, IconLogout, IconUser,
+  IconFolder, IconCog, IconLogout, IconUser, IconWallet, IconCheckSquare, IconUsers,
 } from "./Icons";
 import type { User } from "../../../lib/admin/types";
 
@@ -16,14 +16,18 @@ type Counts = {
   ordersOpen: number;
   bannersDraft: number;
   reviewsPending: number;
+  tasksActive: number;
 };
 
 const NAV: Array<
   | { kind: "group"; label: string }
-  | { kind: "link"; href: string; label: string; icon: keyof typeof ICONS; countKey?: keyof Counts }
+  | { kind: "link"; href: string; label: string; icon: keyof typeof ICONS; countKey?: keyof Counts; ownerOnly?: boolean; staffLabel?: string }
 > = [
   { kind: "group", label: "Overview" },
   { kind: "link", href: "/studio", label: "Dashboard", icon: "home" },
+  { kind: "link", href: "/studio/tasks", label: "Tasks", staffLabel: "My tasks", icon: "tasks", countKey: "tasksActive" },
+  { kind: "link", href: "/studio/finance", label: "Finance", icon: "wallet", ownerOnly: true },
+  { kind: "link", href: "/studio/team", label: "Team", icon: "users", ownerOnly: true },
 
   { kind: "group", label: "Storefront" },
   { kind: "link", href: "/studio/banners",   label: "Banners",   icon: "image",   countKey: "bannersDraft" },
@@ -57,6 +61,7 @@ const ICONS = {
   tag: IconTag, bolt: IconBolt, image: IconImage, layers: IconLayers,
   bell: IconBell, calendar: IconCalendar, box: IconBox, list: IconList,
   folder: IconFolder, cog: IconCog, user: IconUser,
+  wallet: IconWallet, tasks: IconCheckSquare, users: IconUsers,
 };
 
 function isActive(pathname: string, href: string) {
@@ -78,6 +83,10 @@ const LABELS: Record<string, string> = {
   customers: "Customers",
   bespoke: "Bespoke",
   settings: "Settings",
+  tasks: "Tasks",
+  finance: "Finance",
+  team: "Team",
+  reviews: "Reviews",
   new: "New",
 };
 
@@ -105,7 +114,7 @@ export default function StudioShell({
           <span className="stu-side__brand__mark">EZJ</span>
           <span>
             <span className="stu-side__brand__name">Elite Zone J</span>
-            <span className="stu-side__brand__sub">Studio</span>
+            <span className="stu-side__brand__sub">{user.role === "owner" ? "Owner console" : "Staff console"}</span>
           </span>
         </Link>
 
@@ -116,8 +125,8 @@ export default function StudioShell({
               if (user.role === "staff" && item.label === "Marketing") return null;
               return <div key={`g-${i}`} className="stu-side__group">{item.label}</div>;
             }
-            // Hide financial routes from staff
-            if (user.role === "staff" && (item.href === "/studio/offers" || item.href === "/studio/flash-sales")) {
+            // Owner-only / financial routes are hidden from staff (and enforced server-side on each page).
+            if (user.role === "staff" && (item.ownerOnly || item.href === "/studio/offers" || item.href === "/studio/flash-sales")) {
               return null;
             }
             const Icon = ICONS[item.icon];
@@ -135,7 +144,7 @@ export default function StudioShell({
                 prefetch
               >
                 <Icon className="stu-side__link__icon" />
-                <span>{item.label}</span>
+                <span>{user.role === "staff" && item.staffLabel ? item.staffLabel : item.label}</span>
                 {count > 0 && (
                   <span className={`stu-side__link__count${isTally ? " is-tally" : ""}`}>{count}</span>
                 )}

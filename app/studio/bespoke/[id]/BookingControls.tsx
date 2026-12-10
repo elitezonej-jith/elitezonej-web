@@ -1,5 +1,5 @@
 "use client";
-import { setBookingStatusAction } from "../../../admin/actions/bookings";
+import { setBookingStatusAction } from "../../actions/bookings";
 
 const FLOW = [
   { key: "new", label: "New" },

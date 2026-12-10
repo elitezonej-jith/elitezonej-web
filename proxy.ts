@@ -34,8 +34,12 @@ function gateSection(req: NextRequest, prefix: string): NextResponse {
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // The old Admin panel is merged into the single console at /studio. Keep
+  // every old /admin link and bookmark working by redirecting to its twin.
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
-    return gateSection(req, "/admin");
+    const url = req.nextUrl.clone();
+    url.pathname = "/studio" + pathname.slice("/admin".length);
+    return NextResponse.redirect(url, 308);
   }
   if (pathname === "/studio" || pathname.startsWith("/studio/")) {
     return gateSection(req, "/studio");

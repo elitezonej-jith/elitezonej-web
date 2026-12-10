@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { changePasswordAction, type ActionState } from "../../admin/actions/auth";
+import { changePasswordAction, type ActionState } from "../actions/team";
 
 const initial: ActionState = {};
 

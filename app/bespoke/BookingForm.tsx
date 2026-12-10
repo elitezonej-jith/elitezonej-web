@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { submitBespokeBooking, type PublicBookingState } from "../admin/actions/bookings";
+import { submitBespokeBooking, type PublicBookingState } from "../studio/actions/bookings";
 import { WHATSAPP_LINK, WHATSAPP_DISPLAY } from "@/lib/contact";
 
 type Field = {

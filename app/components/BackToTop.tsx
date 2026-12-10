@@ -8,7 +8,7 @@ const SHOW_THRESHOLD = 400;
 
 export default function BackToTop() {
   const pathname = usePathname();
-  const onAdmin = pathname?.startsWith("/admin") ?? false;
+  const onAdmin = (pathname?.startsWith("/admin") || pathname?.startsWith("/studio")) ?? false;
   const [show, setShow] = useState(false);
   const [progress, setProgress] = useState(0);
 

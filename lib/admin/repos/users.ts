@@ -68,3 +68,7 @@ export async function touchLogin(id: number): Promise<void> {
     [id],
   );
 }
+
+export async function setUserRole(id: number, role: Role): Promise<void> {
+  await sql.run("UPDATE users SET role = ? WHERE id = ?", [role, id]);
+}

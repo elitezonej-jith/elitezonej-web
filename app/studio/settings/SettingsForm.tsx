@@ -1,5 +1,5 @@
 "use client";
-import { saveSettingsAction } from "../../admin/actions/settings";
+import { saveSettingsAction } from "../actions/settings";
 import { useToast } from "../components/Toast";
 
 export default function SettingsForm({ initial }: { initial: Record<string, string> }) {

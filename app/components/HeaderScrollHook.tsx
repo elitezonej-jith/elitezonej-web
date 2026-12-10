@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 // attribute to slim the header. Skipped on /admin — workbook has its own chrome.
 export default function HeaderScrollHook() {
   const pathname = usePathname();
-  const onAdmin = pathname?.startsWith("/admin") ?? false;
+  const onAdmin = (pathname?.startsWith("/admin") || pathname?.startsWith("/studio")) ?? false;
   useEffect(() => {
     if (onAdmin) return;
     const root = document.documentElement;

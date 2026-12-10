@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { inviteUserAction, type ActionState } from "../../admin/actions/auth";
+import { inviteUserAction, type ActionState } from "../actions/team";
 
 const initial: ActionState = {};
 

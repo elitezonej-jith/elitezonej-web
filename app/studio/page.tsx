@@ -11,12 +11,15 @@ import {
   IconBag, IconCart, IconScissors, IconTag, IconImage, IconLayers, IconBell, IconSparkles, IconArrowRight, IconPlus,
 } from "./components/Icons";
 import { requireUser } from "../../lib/admin/session";
+import { listTasks } from "../../lib/admin/repos/tasks";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard · Studio" };
 
-export default async function StudioDashboardPage() {
+export default async function StudioDashboardPage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const me = await requireUser("/studio/login");
+  const sp = await searchParams;
+  const myTasks = (await listTasks({ assignedTo: me.role === "staff" ? me.id : undefined, status: "active" })).slice(0, 5);
   const isStaff = me.role === "staff";
   const [kpis, recentProducts, banners, allNotices, allOffers, recentBookings, recentOrders] = await Promise.all([
     getKpis(),
@@ -43,6 +46,12 @@ export default async function StudioDashboardPage() {
         </Link>
       </PageHead>
 
+      {sp.denied && (
+        <p role="alert" className="stu-form__error" style={{ marginBottom: 16 }}>
+          That area is for the owner only.
+        </p>
+      )}
+
       {/* Stats */}
       <div className="stu-stat-grid">
         {!isStaff && (
@@ -56,6 +65,31 @@ export default async function StudioDashboardPage() {
         <Stat icon={<IconBag />} label="Active products" value={String(kpis.totalActiveSkus)}
               delta={`${kpis.lowStockCount} low on stock`} dir={kpis.lowStockCount > 0 ? "down" : "flat"} />
       </div>
+
+      <section className="stu-card" style={{ marginTop: 32 }} data-testid="dash-tasks">
+        <header className="stu-card__head">
+          <h3>{isStaff ? "My tasks" : "Open tasks"}</h3>
+          <Link href="/studio/tasks" className="stu-link">{isStaff ? "All my tasks" : "Manage tasks"} <IconArrowRight width={12} height={12} style={{ verticalAlign: "middle" }} /></Link>
+        </header>
+        <div className="stu-card__body--flush">
+          {myTasks.length === 0 ? (
+            <p style={{ padding: 20, margin: 0, color: "var(--stu-text-3)" }}>
+              {isStaff ? "Nothing assigned to you right now." : "No open tasks. Assign stock updates to your team from Tasks."}
+            </p>
+          ) : (
+            <div className="stu-tbl-wrap"><table className="stu-tbl"><tbody>
+              {myTasks.map((t) => (
+                <tr key={t.id}>
+                  <td><Link href="/studio/tasks" className="stu-tbl__name">{t.title}</Link>
+                    {!isStaff && <span className="stu-tbl__sub">{t.assignee_name ?? "Unassigned"}</span>}</td>
+                  <td>{t.due_date ? `due ${dateShort(t.due_date)}` : ""}</td>
+                  <td><StatusTag tone={t.status === "in_progress" ? "info" : "brand"} label={t.status === "in_progress" ? "In progress" : "To do"} /></td>
+                </tr>
+              ))}
+            </tbody></table></div>
+          )}
+        </div>
+      </section>
 
       <h2 className="stu-section-title" style={{ marginTop: 32 }}>Quick actions</h2>
       <div className="stu-quick-grid">
@@ -72,6 +106,12 @@ export default async function StudioDashboardPage() {
         {!isStaff && (
           <Quick href="/studio/flash-sales/new" icon={<IconSparkles />} title="Flash sale"
                  sub="Countdown banner with code." />
+        )}
+        <Quick href="/studio/inventory" icon={<IconBag />} title="Update stock"
+               sub="Adjust sizes and fabric metres." />
+        {!isStaff && (
+          <Quick href="/studio/finance" icon={<IconCart />} title="Finance"
+                 sub="Income, collections, stock value." />
         )}
         <Quick href="/studio/homepage" icon={<IconLayers />} title="Edit homepage"
                sub="Reorder, add or remove sections." />

@@ -3,10 +3,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "../../../lib/admin/session";
 import { sql } from "../../../lib/admin/db";
+import { logAudit } from "../../../lib/admin/repos/audit";
 import { bustInventory } from "../../../lib/storefront/cache";
 
 export async function updateStockAction(fd: FormData): Promise<void> {
-  await requireUser("/studio/login");
+  const me = await requireUser("/studio/login");
   const slug = String(fd.get("slug") ?? "");
   const size = String(fd.get("size") ?? "");
   const stock = Math.max(0, Number(fd.get("stock") ?? 0));
@@ -18,8 +19,10 @@ export async function updateStockAction(fd: FormData): Promise<void> {
      ON CONFLICT (product_slug, size) DO UPDATE SET stock = ?, oos_flag = ?`,
     [slug, size, stock, stock === 0 ? 1 : 0, stock, stock === 0 ? 1 : 0],
   );
+  await logAudit({ user_id: me.id, action: "stock_update", entity: "inventory", entity_id: `${slug}:${size}`, payload: { stock } });
   bustInventory();
   revalidatePath("/studio/inventory");
+  revalidatePath(`/products/${slug}`);
 }
 
 export async function startTrackingAction(fd: FormData): Promise<void> {

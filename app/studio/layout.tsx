@@ -6,6 +6,7 @@ import { SESSION_COOKIE, getSessionUser } from "../../lib/admin/auth";
 import { countBookings } from "../../lib/admin/repos/bookings";
 import { countOrders } from "../../lib/admin/repos/orders";
 import { countProducts } from "../../lib/admin/repos/products";
+import { countActiveTasks } from "../../lib/admin/repos/tasks";
 import { countDraftBanners } from "../../lib/admin/repos/banners";
 import { countPending as countPendingReviews } from "../../lib/admin/repos/product-reviews";
 import "./styles/studio.css";
@@ -13,8 +14,8 @@ import "react-image-crop/dist/ReactCrop.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Studio · Elite Zone J",
-  description: "Manage your fashion brand — products, banners, offers, content.",
+  title: "Console · Elite Zone J",
+  description: "Elite Zone J operations console — owner and staff.",
 };
 
 export default async function StudioLayout({ children }: { children: ReactNode }) {
@@ -28,7 +29,7 @@ export default async function StudioLayout({ children }: { children: ReactNode }
     return <ToastProvider>{children}</ToastProvider>;
   }
 
-  const [products, bookingsNew, ordersNew, ordersConfirmed, ordersAtelier, bannersDraft, reviewsPending] = await Promise.all([
+  const [products, bookingsNew, ordersNew, ordersConfirmed, ordersAtelier, bannersDraft, reviewsPending, tasksActive] = await Promise.all([
     countProducts({ status: "all" }),
     countBookings({ status: "new" }),
     countOrders({ status: "new" }),
@@ -36,6 +37,7 @@ export default async function StudioLayout({ children }: { children: ReactNode }
     countOrders({ status: "in_atelier" }),
     countDraftBanners(),
     countPendingReviews(),
+    countActiveTasks(me.role === "owner" ? undefined : me.id),
   ]);
   const counts = {
     products,
@@ -43,6 +45,7 @@ export default async function StudioLayout({ children }: { children: ReactNode }
     ordersOpen: ordersNew + ordersConfirmed + ordersAtelier,
     bannersDraft,
     reviewsPending,
+    tasksActive,
   };
 
   return (

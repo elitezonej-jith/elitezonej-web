@@ -114,3 +114,9 @@ export const IconUser = (p: P) => (
 export const IconClock = (p: P) => (
   <svg {...base} {...p}><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>
 );
+export const IconWallet = (p: P) => (
+  <svg {...base} {...p}><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1.2"/></svg>
+);
+export const IconCheckSquare = (p: P) => (
+  <svg {...base} {...p}><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.5l3 3 5-6"/></svg>
+);

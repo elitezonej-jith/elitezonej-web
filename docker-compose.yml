@@ -1,0 +1,37 @@
+# Local, self-contained run of the whole product (storefront + owner/staff console).
+#   docker compose up --build        ->  http://localhost:3000
+#   Console login:                      http://localhost:3000/studio/login
+#
+# Data lives in named volumes, so it survives `docker compose down` / rebuilds:
+#   ezj_data     -> /app/data            (SQLite database)
+#   ezj_uploads  -> /app/public/uploads  (uploaded product / banner images)
+# Wipe everything with:  docker compose down -v
+services:
+  web:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_RAZORPAY_KEY_ID: ""
+    image: elitezonej:local
+    container_name: elitezonej-web
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      DB_DRIVER: sqlite
+      # Example credentials for the first boot only — CHANGE THEM, or use the
+      # Team page to reset passwords after first login. See HANDOFF.md.
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-Admin@123}
+      STAFF_BOOTSTRAP_PASSWORD: ${STAFF_BOOTSTRAP_PASSWORD:-Studio@123}
+      CHECKOUT_TOKEN_SECRET: ${CHECKOUT_TOKEN_SECRET:-local-dev-secret-change-me-please}
+    volumes:
+      - ezj_data:/app/data
+      - ezj_uploads:/app/public/uploads
+    restart: unless-stopped
+
+volumes:
+  ezj_data:
+  ezj_uploads:
