@@ -22,6 +22,7 @@ export const CACHE_TAGS = {
 /** Invalidate every cached storefront product list + single-product read. */
 export function bustProducts(): void {
   updateTag(CACHE_TAGS.products);
+  updateTag("homepage"); // homepage caches its own copy of the product list
 }
 
 /** Invalidate the cached nav / category-overlay reads. */
@@ -37,4 +38,5 @@ export function bustInventory(): void {
 /** Invalidate the cached site-settings read (Header/Footer/PDP/homepage/bespoke). */
 export function bustSettings(): void {
   updateTag(CACHE_TAGS.settings);
+  updateTag("homepage");
 }

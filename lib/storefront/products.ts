@@ -104,15 +104,24 @@ export function listProducts(filter?: ListFilter): Promise<StorefrontProduct[]> 
   return _listProductsCached(JSON.stringify(filter ?? {}), filter);
 }
 
+// Ceiling raised from 500 so a growing catalogue is not cut off. The real fix
+// for large catalogues is server-side pagination of /collection (follow-up).
+const STOREFRONT_MAX_PRODUCTS = 5000;
+
 async function _listProducts(filter?: ListFilter): Promise<StorefrontProduct[]> {
   const opts: Parameters<typeof listAdminProducts>[0] = {
     status: "active",
     kind: filter?.kind,
     gender: filter?.gender,
     category: filter?.category,
-    limit: filter?.limit ?? 500,
+    limit: filter?.limit ?? STOREFRONT_MAX_PRODUCTS,
   };
   let products = await listAdminProducts(opts);
+  if (products.length >= STOREFRONT_MAX_PRODUCTS) {
+    // Never truncate silently: the collection page still ships the full list to
+    // the browser, so past this point server-side pagination is required.
+    console.warn(`[storefront] product list hit the ${STOREFRONT_MAX_PRODUCTS} cap — some products are not shown. Add pagination.`);
+  }
   if (filter?.sub) products = products.filter((p) => p.sub === filter.sub);
   let result = await decorateList(products);
   if (filter?.featured) result = result.filter((p) => p.meta.is_featured === 1);

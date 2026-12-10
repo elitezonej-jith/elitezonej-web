@@ -111,3 +111,13 @@ Screenshots: `docs/console-owner-dashboard.png`, `docs/console-owner-finance.png
   separate surface.
 - Finance "Collected" only counts `payment_status='paid'`; walk-in orders follow the
   flag set at creation.
+
+## 7. Sync audit fixes (second commit on this branch)
+
+Found by an end-to-end owner-console → storefront test against a production build:
+- **Notices now render** (scroll ticker + popup) from the shared `<Header/>`; notice edits revalidate the whole site layout.
+- **Product page respects stock:** a size set to 0 is disabled and JSON-LD reports `OutOfStock`.
+- **Banners** can't be published/scheduled without an image (drafts still allowed).
+- **Settings:** fields the storefront does not read yet are labelled "not shown on the storefront yet".
+- **Catalogue cap** raised 500 → 5000 with a console warning when hit. **Still open:** `/collection` ships the whole catalogue to the browser; add server-side pagination before the catalogue grows large.
+- `bustProducts()` / `bustSettings()` now also bust the homepage cache tag, so new admin actions cannot leave the homepage stale.

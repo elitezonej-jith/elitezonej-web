@@ -10,6 +10,7 @@ import {
   type Product as LegacyProduct,
 } from "../products";
 import { listColours } from "../admin/repos/product-colours";
+import { getStockMap } from "./inventory";
 import { listImages } from "../admin/repos/product-images";
 
 export function adaptDbProduct(p: StorefrontProduct): LegacyProduct {
@@ -69,6 +70,15 @@ export async function getProductForPage(slug: string): Promise<LegacyProduct | n
   const fromDb = await dbGetProduct(slug);
   if (fromDb) {
     const product = adaptDbProduct(fromDb);
+    // Overlay live out-of-stock sizes (same "-oos" convention the collection
+    // grid uses) so a size set to 0 in the console is disabled on the PDP too.
+    const oos = (await getStockMap()).get(product.slug);
+    if (oos && oos.size && Array.isArray(product.sizes) && product.sizes.length) {
+      product.sizes = product.sizes.map((s) => {
+        const base = s.replace(/-oos$/, "");
+        return oos.has(base) ? `${base}-oos` : base;
+      });
+    }
     // Load tailored colour variants (fabric variants use fabric_colours instead)
     if (product.kind !== "fabric") {
       const colours = await listColours(slug);

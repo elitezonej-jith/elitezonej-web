@@ -9,7 +9,7 @@ export default function SettingsForm({ initial }: { initial: Record<string, stri
       <div className="stu-row">
         <label className="stu-field"><span className="stu-field__label">Brand name</span>
           <input name="brand_name" defaultValue={initial.brand_name ?? ""} className="stu-input" /></label>
-        <label className="stu-field"><span className="stu-field__label">Tagline</span>
+        <label className="stu-field"><span className="stu-field__label">Tagline <small style={{ color: "var(--stu-text-3)", fontWeight: 400 }}>· not shown on the storefront yet</small></span>
           <input name="brand_tagline" defaultValue={initial.brand_tagline ?? ""} className="stu-input" /></label>
       </div>
       <div className="stu-row--3">
@@ -21,15 +21,15 @@ export default function SettingsForm({ initial }: { initial: Record<string, stri
           <input name="lead_time_days" type="number" min={1} defaultValue={initial.lead_time_days ?? "7"} className="stu-input" /></label>
       </div>
       <div className="stu-row">
-        <label className="stu-field"><span className="stu-field__label">Atelier email</span>
+        <label className="stu-field"><span className="stu-field__label">Atelier email <small style={{ color: "var(--stu-text-3)", fontWeight: 400 }}>· not shown on the storefront yet</small></span>
           <input name="contact_email" type="email" defaultValue={initial.contact_email ?? ""} className="stu-input" /></label>
-        <label className="stu-field"><span className="stu-field__label">Atelier phone</span>
+        <label className="stu-field"><span className="stu-field__label">Atelier phone <small style={{ color: "var(--stu-text-3)", fontWeight: 400 }}>· not shown on the storefront yet</small></span>
           <input name="contact_phone" defaultValue={initial.contact_phone ?? ""} className="stu-input" /></label>
       </div>
       <div className="stu-row">
-        <label className="stu-field"><span className="stu-field__label">Address</span>
+        <label className="stu-field"><span className="stu-field__label">Address <small style={{ color: "var(--stu-text-3)", fontWeight: 400 }}>· not shown on the storefront yet</small></span>
           <input name="atelier_address" defaultValue={initial.atelier_address ?? ""} className="stu-input" /></label>
-        <label className="stu-field"><span className="stu-field__label">Instagram URL</span>
+        <label className="stu-field"><span className="stu-field__label">Instagram URL <small style={{ color: "var(--stu-text-3)", fontWeight: 400 }}>· not shown on the storefront yet</small></span>
           <input name="instagram" defaultValue={initial.instagram ?? ""} className="stu-input" /></label>
       </div>
       <label className="stu-field">

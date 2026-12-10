@@ -74,7 +74,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       priceCurrency: "INR",
       // The price a customer actually pays (sale price when on sale).
       price: product.salePrice ?? product.price,
-      availability: "https://schema.org/InStock",
+      availability: product.kind !== "fabric" && product.sizes.length > 0 && product.sizes.every((s) => s.endsWith("-oos"))
+        ? "https://schema.org/OutOfStock"
+        : "https://schema.org/InStock",
       itemCondition: "https://schema.org/NewCondition",
     },
   };

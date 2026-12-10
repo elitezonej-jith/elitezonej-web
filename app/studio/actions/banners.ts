@@ -31,6 +31,11 @@ export async function saveBannerAction(_prev: BannerSaveState, fd: FormData): Pr
   const parsed = BannerSchema.safeParse(Object.fromEntries(fd.entries()));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please review the form." };
   const v = parsed.data;
+  // A banner with no image renders nothing on the storefront, so refuse to
+  // save it as live/scheduled — drafts may stay image-less while being built.
+  if (v.status !== "draft" && !v.image_path.trim()) {
+    return { error: "Add a banner image before publishing or scheduling it (or save it as a draft)." };
+  }
   const enabled = v.enabled === "on" ? 1 : 0;
   const data = {
     title: v.title, subtitle: v.subtitle,

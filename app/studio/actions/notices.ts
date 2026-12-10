@@ -48,7 +48,7 @@ export async function saveNoticeAction(_prev: NoticeSaveState, fd: FormData): Pr
     await logAudit({ user_id: me.id, action: "create_notice", entity: "notice", entity_id: String(savedId) });
   }
   revalidatePath("/studio/notices");
-  revalidatePath("/");
+  revalidatePath("/", "layout"); // notices render in the shared Header on every page
   updateTag("homepage");
   redirect(`/studio/notices/${savedId}?saved=1`);
 }
@@ -60,7 +60,7 @@ export async function deleteNoticeAction(fd: FormData): Promise<void> {
   await deleteNotice(id);
   await logAudit({ user_id: me.id, action: "delete_notice", entity: "notice", entity_id: String(id) });
   revalidatePath("/studio/notices");
-  revalidatePath("/");
+  revalidatePath("/", "layout"); // notices render in the shared Header on every page
   updateTag("homepage");
   redirect("/studio/notices?flash=Notice%20removed");
 }
@@ -73,6 +73,6 @@ export async function toggleNoticeAction(fd: FormData): Promise<void> {
   await updateNotice(id, { enabled });
   await logAudit({ user_id: me.id, action: "toggle_notice", entity: "notice", entity_id: String(id), payload: { enabled } });
   revalidatePath("/studio/notices");
-  revalidatePath("/");
+  revalidatePath("/", "layout"); // notices render in the shared Header on every page
   updateTag("homepage");
 }
