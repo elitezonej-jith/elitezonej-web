@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { subscribe } from "../../../lib/admin/repos/newsletter";
@@ -14,7 +15,7 @@ export async function subscribeNewsletter(
   fd: FormData,
 ): Promise<NewsletterState> {
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = ipFromHeaders(h);
   const rl = rateLimit(`news:${ip}`, 5, 60 * 60 * 1000);
   if (!rl.ok) return { error: "Please try again later." };
 

@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -55,7 +56,7 @@ function firstIssue(err: z.ZodError): string {
 
 async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  return ipFromHeaders(h);
 }
 
 /** Per-customer and per-IP budget shared by both actions. Every attempt

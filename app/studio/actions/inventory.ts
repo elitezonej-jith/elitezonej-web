@@ -83,6 +83,8 @@ export async function updateFabricStockAction(fd: FormData): Promise<void> {
  * Idempotent — uses ON CONFLICT DO NOTHING.
  */
 export async function ensureAllProductsTracked(): Promise<number> {
+  // Exported from a "use server" file, so guard it like any other action.
+  await requireUser("/studio/login");
   const untracked = await sql.all<{ slug: string; sizes_json: string; kind: string }>(
     `SELECT slug, sizes_json, kind FROM products
      WHERE status != 'archived' AND kind = 'tailored'

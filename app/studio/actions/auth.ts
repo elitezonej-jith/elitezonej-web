@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -33,9 +34,12 @@ export async function signInStudioAction(_prev: AuthState, fd: FormData): Promis
   if (!parsed.success) return { error: "Enter a valid email and password." };
 
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = ipFromHeaders(h);
   const rlKey = `studio-signin:${ip}:${parsed.data.email.toLowerCase()}`;
-  const rl = rateLimit(rlKey, 10, 15 * 60 * 1000);
+  const rlRaw = rateLimit(rlKey, 10, 15 * 60 * 1000);
+  // Per-account cap across all IPs (stops distributed password guessing).
+  const acct = rateLimit(`studio-signin-acct:${parsed.data.email.toLowerCase()}`, 30, 15 * 60 * 1000);
+  const rl = acct.ok ? rlRaw : acct;
   if (!rl.ok) {
     return { error: `Too many attempts. Try again in ${Math.ceil(rl.retryAfterSec / 60)} min.` };
   }

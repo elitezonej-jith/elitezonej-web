@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { priceCart, type CartLineInput } from "../../lib/storefront/checkout";
@@ -66,7 +67,7 @@ export type CheckoutStartState = {
 
 async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  return ipFromHeaders(h);
 }
 
 /** Rebuilds the start state for an order a prior submission already created

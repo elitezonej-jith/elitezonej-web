@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -32,7 +33,7 @@ export async function signInWithGoogleAction(
   fd: FormData,
 ): Promise<GoogleAuthState> {
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = ipFromHeaders(h);
   const ua = h.get("user-agent") || null;
 
   const rl = rateLimit(`cust-google:${ip}`, 20, 15 * 60 * 1000);

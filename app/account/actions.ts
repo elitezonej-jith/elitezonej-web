@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -59,7 +60,7 @@ const SignInSchema = z.object({
 async function reqMeta() {
   const h = await headers();
   return {
-    ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local",
+    ip: ipFromHeaders(h),
     ua: h.get("user-agent") || null,
   };
 }
@@ -138,7 +139,10 @@ export async function signInAction(_prev: AuthState, fd: FormData): Promise<Auth
   if (!parsed.success) return { error: "Enter a valid email and password.", values: { email } };
 
   const rlKey = `cust-signin:${ip}:${parsed.data.email.toLowerCase()}`;
-  const rl = rateLimit(rlKey, 10, 15 * 60 * 1000);
+  const rlRaw = rateLimit(rlKey, 10, 15 * 60 * 1000);
+  // Per-account cap across all IPs (stops distributed password guessing).
+  const acct = rateLimit(`cust-signin-acct:${parsed.data.email.toLowerCase()}`, 30, 15 * 60 * 1000);
+  const rl = acct.ok ? rlRaw : acct;
   if (!rl.ok) {
     return { error: `Too many attempts. Try again in ${Math.ceil(rl.retryAfterSec / 60)} min.`, values: { email } };
   }
@@ -216,7 +220,9 @@ export async function sendOtpAction(_prev: OtpState, fd: FormData): Promise<OtpS
 
   const { ip } = await reqMeta();
   const rl = rateLimit(`otp:${ip}`, 6, 60 * 60 * 1000);
-  if (!rl.ok) return { step: "email", email, error: "Too many attempts. Try again later." };
+  // Per-address cap too: no IP trick can turn this into an email bomb.
+  const perEmail = rateLimit(`otp-send:${email}`, 5, 60 * 60 * 1000);
+  if (!rl.ok || !perEmail.ok) return { step: "email", email, error: "Too many attempts. Try again later." };
 
   const result = await createAndSendOtp(email);
   if (!result.ok) return { step: "email", email, error: result.error };

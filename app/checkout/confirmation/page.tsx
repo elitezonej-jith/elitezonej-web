@@ -1,3 +1,4 @@
+import { ipFromHeaders } from "@/lib/client-ip";
 import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -34,7 +35,7 @@ export default async function ConfirmationPage({ searchParams }: Props) {
   if (tokenOk && !customer && order.customer_id) {
     try {
       const h = await headers();
-      const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+      const ip = ipFromHeaders(h);
       const ua = h.get("user-agent") || null;
       const sess = await startSession(order.customer_id, ip, ua);
       const c = await cookies();
