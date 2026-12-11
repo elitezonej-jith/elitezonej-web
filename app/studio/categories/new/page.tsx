@@ -2,14 +2,14 @@ import Link from "next/link";
 import { sql } from "../../../../lib/admin/db";
 import PageHead from "../../components/PageHead";
 import CategoryForm from "../[id]/CategoryForm";
-import { requireUser } from "../../../../lib/admin/session";
+import { requireRole } from "../../../../lib/admin/session";
 
 export const metadata = { title: "New category · Studio" };
 
 type Cat = { id: number; name: string; parent_id: number | null };
 
 export default async function NewCategoryPage({ searchParams }: { searchParams: Promise<{ parent?: string }> }) {
-  await requireUser("/studio/login");
+  await requireRole("owner"); // creating is owner-only
   const sp = await searchParams;
   const allCats = await sql.all<Cat>("SELECT id, name, parent_id FROM categories ORDER BY sort_order ASC");
   const preselectedParent = sp.parent ? Number(sp.parent) : undefined;

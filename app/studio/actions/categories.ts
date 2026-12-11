@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { bustCategories, bustProducts } from "../../../lib/storefront/cache";
 import { z } from "zod";
-import { requireUser } from "../../../lib/admin/session";
+import { requireRole, requireUser } from "../../../lib/admin/session";
 import { sql } from "../../../lib/admin/db";
 import { createCategory, updateCategory, getAncestorChain, getMaxDepth, renameCategory, deleteCategoryDeep, type DeleteMode } from "../../../lib/admin/repos/categories";
 import { upsertFilter, deleteFilter, upsertOption, deleteOption } from "../../../lib/admin/repos/category-filters";
@@ -25,6 +25,8 @@ export type CatSaveState = { error?: string };
 export async function saveCategoryAction(_prev: CatSaveState, fd: FormData): Promise<CatSaveState> {
   const me = await requireUser("/studio/login");
   const id = Number(fd.get("id") ?? 0);
+  // Staff may edit existing categories; creating one is owner-only.
+  if (!id && me.role !== "owner") return { error: "Only the owner can add new categories." };
   const parsed = Schema.safeParse(Object.fromEntries(fd.entries()));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please review the form." };
   const v = parsed.data;
@@ -107,7 +109,7 @@ const FilterSchema = z.object({
 export type FilterSaveState = { error?: string; success?: boolean };
 
 export async function saveFilterAction(_prev: FilterSaveState, fd: FormData): Promise<FilterSaveState> {
-  await requireUser("/studio/login");
+  await requireRole("owner"); // storefront filter structure is owner-only
   const parsed = FilterSchema.safeParse(Object.fromEntries(fd.entries()));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid filter data." };
   const v = parsed.data;
@@ -120,7 +122,7 @@ export async function saveFilterAction(_prev: FilterSaveState, fd: FormData): Pr
 }
 
 export async function removeFilterAction(fd: FormData): Promise<void> {
-  await requireUser("/studio/login");
+  await requireRole("owner"); // storefront filter structure is owner-only
   const filterId = Number(fd.get("filter_id") ?? 0);
   if (filterId) await deleteFilter(filterId);
   revalidatePath("/studio/categories", "layout");
@@ -139,7 +141,7 @@ const OptionSchema = z.object({
 export type OptionSaveState = { error?: string; success?: boolean };
 
 export async function saveOptionAction(_prev: OptionSaveState, fd: FormData): Promise<OptionSaveState> {
-  await requireUser("/studio/login");
+  await requireRole("owner"); // storefront filter structure is owner-only
   const parsed = OptionSchema.safeParse(Object.fromEntries(fd.entries()));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid option data." };
   const v = parsed.data;
@@ -151,7 +153,7 @@ export async function saveOptionAction(_prev: OptionSaveState, fd: FormData): Pr
 }
 
 export async function removeOptionAction(fd: FormData): Promise<void> {
-  await requireUser("/studio/login");
+  await requireRole("owner"); // storefront filter structure is owner-only
   const optionId = Number(fd.get("option_id") ?? 0);
   if (optionId) await deleteOption(optionId);
   revalidatePath("/studio/categories", "layout");
@@ -160,7 +162,7 @@ export async function removeOptionAction(fd: FormData): Promise<void> {
 }
 
 export async function deleteCategoryAction(fd: FormData): Promise<void> {
-  const me = await requireUser("/studio/login");
+  const me = await requireRole("owner"); // staff: edit + stock only
   const id = Number(fd.get("id") ?? 0);
   if (!id) return;
   const mode = (String(fd.get("mode") ?? "delete_all")) as DeleteMode;

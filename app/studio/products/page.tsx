@@ -26,7 +26,8 @@ function href(qs: Record<string, string | undefined>): string {
 }
 
 export default async function ProductsListPage({ searchParams }: SP) {
-  await requireUser("/studio/login");
+  const me = await requireUser("/studio/login");
+  const isOwner = me.role === "owner";
   const sp = await searchParams;
   const q = sp.q;
   const status = (sp.status as "active" | "draft" | "archived" | "all" | undefined) ?? "all";
@@ -81,9 +82,11 @@ export default async function ProductsListPage({ searchParams }: SP) {
           title="Products"
           sub="Add, edit, and organize every piece in your store. Featured items and new arrivals show up across the homepage."
         >
-          <Link href="/studio/products/new" className="stu-btn stu-btn--primary">
-            <IconPlus width={16} height={16} /> Add product
-          </Link>
+          {isOwner && (
+            <Link href="/studio/products/new" className="stu-btn stu-btn--primary">
+              <IconPlus width={16} height={16} /> Add product
+            </Link>
+          )}
         </PageHead>
 
         <FilterBar chips={chips} placeholder="Search products by name or slug…" />
@@ -93,8 +96,8 @@ export default async function ProductsListPage({ searchParams }: SP) {
         <div className="stu-card__body--flush">
           {items.length === 0 ? (
             <div style={{ padding: 24 }}>
-              <EmptyState icon={<IconBag />} title="No products match." body="Try adjusting filters or add a new product."
-                          action={<Link href="/studio/products/new" className="stu-btn stu-btn--primary"><IconPlus width={14} height={14}/> New product</Link>} />
+              <EmptyState icon={<IconBag />} title="No products match." body={isOwner ? "Try adjusting filters or add a new product." : "Try adjusting filters."}
+                          action={isOwner && <Link href="/studio/products/new" className="stu-btn stu-btn--primary"><IconPlus width={14} height={14}/> New product</Link>} />
             </div>
           ) : (
             <div className="stu-tbl-wrap">

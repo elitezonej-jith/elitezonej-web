@@ -2,12 +2,12 @@ import Link from "next/link";
 import { sql } from "../../../../lib/admin/db";
 import PageHead from "../../components/PageHead";
 import ProductForm from "../[slug]/ProductForm";
-import { requireUser } from "../../../../lib/admin/session";
+import { requireRole } from "../../../../lib/admin/session";
 
 export const metadata = { title: "New product · Studio" };
 
 export default async function NewProductPage() {
-  await requireUser("/studio/login");
+  await requireRole("owner"); // creating is owner-only
   const categories = await sql.all<{ id: number; name: string; slug: string; parent_id: number | null }>(
     "SELECT id, name, slug, parent_id FROM categories ORDER BY sort_order ASC, name ASC"
   );

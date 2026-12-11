@@ -41,9 +41,11 @@ export default async function StudioDashboardPage({ searchParams }: { searchPara
         title="Dashboard"
         sub="Welcome to your studio. Here's what's happening across the storefront today."
       >
-        <Link href="/studio/products/new" className="stu-btn stu-btn--primary">
-          <IconPlus width={16} height={16} /> Add product
-        </Link>
+        {me.role === "owner" && (
+          <Link href="/studio/products/new" className="stu-btn stu-btn--primary">
+            <IconPlus width={16} height={16} /> Add product
+          </Link>
+        )}
       </PageHead>
 
       {sp.denied && (
@@ -93,8 +95,10 @@ export default async function StudioDashboardPage({ searchParams }: { searchPara
 
       <h2 className="stu-section-title" style={{ marginTop: 32 }}>Quick actions</h2>
       <div className="stu-quick-grid">
-        <Quick href="/studio/products/new" icon={<IconBag />} title="Add a product"
-               sub="Create a new piece, upload images, set price." />
+        {me.role === "owner" && (
+          <Quick href="/studio/products/new" icon={<IconBag />} title="Add a product"
+                 sub="Create a new piece, upload images, set price." />
+        )}
         <Quick href="/studio/banners/new" icon={<IconImage />} title="New banner"
                sub="Hero image with title, subtitle, button." />
         <Quick href="/studio/notices/new" icon={<IconBell />} title="Post a notice"
