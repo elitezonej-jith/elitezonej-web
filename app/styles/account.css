@@ -61,6 +61,46 @@
 .auth-alt a { color: var(--ink); text-underline-offset: 3px; }
 .auth-link { background: none; border: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
+/* "Continue with Google" (app/components/auth/GoogleSignInButton.tsx) */
+.auth-google { display: grid; gap: var(--s-3); margin-bottom: var(--s-3); }
+.auth-google-btn {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--ink);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.auth-google-btn:hover:not(:disabled) { background: var(--paper-2); }
+.auth-google-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.auth-google-btn:disabled { cursor: progress; opacity: 0.75; }
+.auth-google-mark { flex: none; }
+.auth-google-spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--paper-3);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: auth-google-spin 0.8s linear infinite;
+}
+@keyframes auth-google-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .auth-google-spinner { animation-duration: 2.4s; }
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--t-mono-xs-size);
+  letter-spacing: var(--t-mono-xs-ls);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.auth-divider::before,
+.auth-divider::after { content: ""; flex: 1; border-top: var(--rule); }
+
 /* ── Account page ─────────────────────────────────────────────────────── */
 .account-shell {
   max-width: 640px;
@@ -263,3 +303,32 @@
   .acc-order { padding: 14px; }
   .auth-form .two { grid-template-columns: 1fr; }
 }
+
+/* Account → Password (app/account/PasswordForm.tsx) */
+.acc-password {
+  margin-top: var(--s-7);
+  padding-top: var(--s-6);
+  border-top: var(--rule);
+}
+.acc-pw-note {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  margin: 0;
+}
+.acc-pw-note a { color: var(--ink); text-underline-offset: 3px; }
+.acc-pw-hint {
+  font-family: var(--font-mono);
+  font-size: var(--t-mono-xs-size);
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+  margin: var(--s-1) 0 0;
+}
+.acc-pw-ok {
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--success);
+  margin: 0 0 var(--s-4);
+}
+.acc-pw-ok:empty { margin: 0; }

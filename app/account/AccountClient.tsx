@@ -2,9 +2,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import ProfileForm from "./ProfileForm";
+import PasswordSection from "./PasswordForm";
 import AddressBook from "./AddressBook";
 import { signOutAction } from "./actions";
 import { fmtINR } from "@/lib/format";
+import { fmtDate } from "@/lib/time";
+import type { PasswordMode } from "../../lib/storefront/session";
 import type { Address } from "../../lib/admin/repos/addresses";
 
 type Order = { id: string; status: string; total: number; created_at: string };
@@ -32,14 +35,15 @@ function statusClass(status: string): string {
 }
 
 function orderDate(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const s = fmtDate(iso);
+  return s === "—" ? "" : s;
 }
 
-export default function AccountClient({ customer, orders, addresses }: {
+export default function AccountClient({ customer, orders, addresses, passwordMode }: {
   customer: Customer;
   orders: Order[];
   addresses: Address[];
+  passwordMode: PasswordMode;
 }) {
   const [tab, setTab] = useState<Tab>("profile");
   const [editing, setEditing] = useState(false);
@@ -72,7 +76,10 @@ export default function AccountClient({ customer, orders, addresses }: {
 
       <div className="acc-panel">
         {tab === "profile" && (
-          <ProfileTab customer={customer} editing={editing} setEditing={setEditing} />
+          <>
+            <ProfileTab customer={customer} editing={editing} setEditing={setEditing} />
+            <PasswordSection mode={passwordMode} />
+          </>
         )}
         {tab === "orders" && <OrdersTab orders={orders} />}
         {tab === "addresses" && <AddressesTab addresses={addresses} />}

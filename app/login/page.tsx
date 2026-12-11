@@ -4,6 +4,7 @@ import Footer from "../components/Footer";
 import { getCurrentCustomer } from "../../lib/storefront/session";
 import { safeNextPath } from "../../lib/storefront/auth";
 import LoginForm from "./LoginForm";
+import GoogleSignInButton from "../components/auth/GoogleSignInButton";
 import "../styles/account.css";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export default async function LoginPage({
       <main className="auth-wrap">
         <h1>Welcome back</h1>
         <p className="auth-sub">Sign in to your Elite Zone J account</p>
+        <GoogleSignInButton next={safeNext} />
         <LoginForm next={safeNext} />
       </main>
       <Footer />
