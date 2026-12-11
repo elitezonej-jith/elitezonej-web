@@ -1,5 +1,7 @@
 # Performance Strategy
 
+> **Historical (Dec 2026):** the app is now PostgreSQL-only — SQLite, the in-memory fallback and `DB_DRIVER` were removed. Current instructions: `DEPLOY.md`, `README.md`. Parts of this document describe the old setup.
+
 ## Hot paths
 - **`startCheckout`** — O(lines) prepared-statement reads (product + inventory/colour per line) + 1 insert tx + 1 outbound Razorpay call. Lines capped at 50. Razorpay call is the only network latency; everything else is local SQLite (sub-ms).
 - **`fulfilOrderPaid`** — single transaction, O(items) conditional updates. No N+1: statements prepared once per call.

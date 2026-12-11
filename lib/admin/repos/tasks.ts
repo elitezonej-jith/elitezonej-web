@@ -4,9 +4,7 @@ import { sql } from "../db";
 // Owner → staff work assignments ("restock Linen Shirt M/L", "update fabric
 // metres", …). Staff see only their own; the owner sees everything.
 //
-// Schema lives in migrations/0013_tasks.sql for Postgres. For the local SQLite
-// file we create the table lazily on first use so lib/admin/db.ts (ring-fenced)
-// does not need to change.
+// Schema: migrations/0013_tasks.sql.
 
 import type { TaskStatus, TaskType, TaskPriority } from "../task-meta";
 export type { TaskStatus, TaskType, TaskPriority } from "../task-meta";
@@ -35,33 +33,6 @@ export type TaskRow = Task & {
   product_name: string | null;
 };
 
-let ensured = false;
-async function ensureTable(): Promise<void> {
-  if (ensured) return;
-  if (process.env.DB_DRIVER !== "postgres") {
-    await sql.run(
-      `CREATE TABLE IF NOT EXISTS tasks (
-         id           INTEGER PRIMARY KEY AUTOINCREMENT,
-         title        TEXT NOT NULL,
-         description  TEXT NOT NULL DEFAULT '',
-         type         TEXT NOT NULL DEFAULT 'stock',
-         priority     TEXT NOT NULL DEFAULT 'normal',
-         status       TEXT NOT NULL DEFAULT 'open',
-         product_slug TEXT,
-         assigned_to  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-         created_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
-         due_date     TEXT,
-         staff_note   TEXT NOT NULL DEFAULT '',
-         created_at   TEXT NOT NULL DEFAULT (datetime('now')),
-         updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
-         completed_at TEXT
-       )`,
-    );
-    await sql.run(`CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assigned_to, status)`);
-  }
-  ensured = true;
-}
-
 const SELECT = `
   SELECT t.*, a.name AS assignee_name, c.name AS creator_name, p.name AS product_name
     FROM tasks t
@@ -73,7 +44,6 @@ export async function listTasks(opts: {
   assignedTo?: number;
   status?: TaskStatus | "active" | "all";
 } = {}): Promise<TaskRow[]> {
-  await ensureTable();
   const where: string[] = [];
   const params: unknown[] = [];
   if (opts.assignedTo !== undefined) { where.push("t.assigned_to = ?"); params.push(opts.assignedTo); }
@@ -89,12 +59,10 @@ export async function listTasks(opts: {
 }
 
 export async function getTask(id: number): Promise<TaskRow | null> {
-  await ensureTable();
   return sql.get<TaskRow>(`${SELECT} WHERE t.id = ?`, [id]);
 }
 
 export async function countActiveTasks(assignedTo?: number): Promise<number> {
-  await ensureTable();
   const row = assignedTo === undefined
     ? await sql.get<{ n: number | string }>(`SELECT COUNT(*) AS n FROM tasks WHERE status IN ('open','in_progress')`)
     : await sql.get<{ n: number | string }>(
@@ -115,7 +83,6 @@ export type TaskInput = {
 };
 
 export async function createTask(input: TaskInput, createdBy: number): Promise<number> {
-  await ensureTable();
   const r = await sql.run(
     `INSERT INTO tasks (title, description, type, priority, product_slug, assigned_to, created_by, due_date)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
@@ -126,7 +93,6 @@ export async function createTask(input: TaskInput, createdBy: number): Promise<n
 }
 
 export async function updateTask(id: number, input: TaskInput): Promise<void> {
-  await ensureTable();
   await sql.run(
     `UPDATE tasks SET title = ?, description = ?, type = ?, priority = ?, product_slug = ?,
             assigned_to = ?, due_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
@@ -136,7 +102,6 @@ export async function updateTask(id: number, input: TaskInput): Promise<void> {
 }
 
 export async function setTaskStatus(id: number, status: TaskStatus, staffNote?: string): Promise<void> {
-  await ensureTable();
   const finished = status === "done" || status === "cancelled";
   await sql.run(
     `UPDATE tasks SET status = ?, staff_note = COALESCE(?, staff_note), updated_at = CURRENT_TIMESTAMP,
@@ -146,13 +111,11 @@ export async function setTaskStatus(id: number, status: TaskStatus, staffNote?: 
 }
 
 export async function deleteTask(id: number): Promise<void> {
-  await ensureTable();
   await sql.run("DELETE FROM tasks WHERE id = ?", [id]);
 }
 
 /** Used when a teammate is removed: their open work returns to the pool. */
 export async function reassignOpenTasks(fromUser: number, toUser: number | null): Promise<void> {
-  await ensureTable();
   await sql.run(
     `UPDATE tasks SET assigned_to = ?, updated_at = CURRENT_TIMESTAMP
       WHERE assigned_to = ? AND status IN ('open','in_progress')`,

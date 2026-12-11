@@ -13,12 +13,6 @@ build
 .env.*
 !.env.example
 
-# Local SQLite database & WAL files — the image starts with an empty data dir;
-# real data lives on the mounted volume, not in the image.
-data/*.db
-data/*.db-shm
-data/*.db-wal
-data/*.db-journal
 
 # Vercel / platform & local tooling artifacts
 .vercel

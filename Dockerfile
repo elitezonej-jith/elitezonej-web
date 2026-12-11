@@ -1,91 +1,92 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.10
 
 ###############################################################################
-# Elite Zone J — production container for self-hosting (company server)
+# Elite Zone J — production container
 #
-# This is a single Next.js 16 app (storefront + Admin + Studio). It is NOT
-# split into separate frontend/backend services — one image runs everything.
+# One Next.js 16 app (storefront + /studio console). Database: PostgreSQL only.
 #
-# Build:   docker build -t elitezonej:latest .
-# Run:     docker run -p 3000:3000 --env-file .env.production \
-#                 -v ezj_data:/app/data \
-#                 -v ezj_uploads:/app/public/uploads \
-#                 elitezonej:latest
+# Stages
+#   deps    – npm ci
+#   tools   – source + node_modules, NO Next build. Runs migrations / seed
+#             against a brand-new database before the first app build:
+#               docker build --target tools -t elitezonej-tools .
+#               docker run --rm --env-file .env.production elitezonej-tools npm run db:setup
+#   builder – `next build`. The homepage is prerendered (ISR), so the build
+#             must reach a MIGRATED database. DATABASE_URL is passed as a
+#             BuildKit secret, so it never lands in an image layer:
+#               docker build --secret id=database_url,env=DATABASE_URL \
+#                 --build-arg NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_live_xxx \
+#                 -t elitezonej:latest .
+#   runner  – `next start` on port 3000, non-root.
 #
-# Native modules (better-sqlite3, sharp) are compiled in the builder stage,
-# so the image is platform-specific — build it on/for the target server's
-# architecture (linux/amd64 for most servers). See DEPLOY.md.
+# See DEPLOY.md for the full sequence.
 ###############################################################################
 
 ARG NODE_VERSION=22-bookworm-slim
 
 # ---------------------------------------------------------------------------
-# Stage 1 — deps: install ALL dependencies (incl. dev) + build native modules
-# `sharp` is a devDependency but is required at runtime (next/image + the
-# Studio upload route), so we must NOT prune dev deps.
-# ---------------------------------------------------------------------------
 FROM node:${NODE_VERSION} AS deps
 WORKDIR /app
-
-# Toolchain for compiling better-sqlite3 / sharp from source if no prebuilt
-# binary matches this platform. bookworm-slim ships glibc (sharp's preferred
-# libc — see Next.js self-hosting docs on memory allocator).
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      python3 make g++ ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
 # ---------------------------------------------------------------------------
-# Stage 2 — builder: compile the Next.js production build (.next)
-# NEXT_PUBLIC_* vars are inlined into the client bundle at build time, so any
-# that the company needs must be passed as --build-arg (see DEPLOY.md).
+FROM node:${NODE_VERSION} AS tools
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+USER node
+CMD ["npm", "run", "db:migrate"]
+
 # ---------------------------------------------------------------------------
 FROM node:${NODE_VERSION} AS builder
 WORKDIR /app
 
+# NEXT_PUBLIC_* values are inlined into the browser bundle at build time.
 ARG NEXT_PUBLIC_RAZORPAY_KEY_ID=""
-ENV NEXT_PUBLIC_RAZORPAY_KEY_ID=${NEXT_PUBLIC_RAZORPAY_KEY_ID}
-ENV NEXT_TELEMETRY_DISABLED=1
+ARG NEXT_PUBLIC_SITE_URL=""
+ARG NEXT_PUBLIC_FIREBASE_API_KEY=""
+ARG NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=""
+ARG NEXT_PUBLIC_FIREBASE_PROJECT_ID=""
+ARG NEXT_PUBLIC_FIREBASE_APP_ID=""
+ENV NEXT_PUBLIC_RAZORPAY_KEY_ID=${NEXT_PUBLIC_RAZORPAY_KEY_ID} \
+    NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
+    NEXT_PUBLIC_FIREBASE_API_KEY=${NEXT_PUBLIC_FIREBASE_API_KEY} \
+    NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN} \
+    NEXT_PUBLIC_FIREBASE_PROJECT_ID=${NEXT_PUBLIC_FIREBASE_PROJECT_ID} \
+    NEXT_PUBLIC_FIREBASE_APP_ID=${NEXT_PUBLIC_FIREBASE_APP_ID} \
+    NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-RUN npm run build
+RUN --mount=type=secret,id=database_url,env=DATABASE_URL \
+    test -n "$DATABASE_URL" || (echo "ERROR: build needs --secret id=database_url (a migrated Postgres database)"; exit 1) \
+    && npm run build
 
 # ---------------------------------------------------------------------------
-# Stage 3 — runner: minimal-ish runtime. We run `next start` (not standalone
-# output) because this app reads files from disk at runtime (lib/admin/*.sql
-# schema files, the SQLite DB under data/) and uses an external native module
-# — `next start` with the full tree is the robust, known-good path here.
-# ---------------------------------------------------------------------------
+# `next start` over the full tree (not the standalone bundle) so the same
+# image can also run `npm run db:migrate` / `db:seed` as one-off commands.
 FROM node:${NODE_VERSION} AS runner
 WORKDIR /app
 
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
 
-# Copy the built application tree from the builder (includes node_modules,
-# .next, compiled config, lib/*.sql schema files, db/ migration scripts).
 COPY --from=builder /app ./
 
-# Persistent runtime dirs (also mounted as volumes — see run command):
-#   /app/data              -> SQLite database (admin.db)
-#   /app/public/uploads    -> uploaded images when NOT using Vercel Blob
-# Plus .next/cache, which `next start` writes to at runtime (ISR / fetch cache).
-# The tree is copied as root, so these must be made writable by the node user.
-RUN mkdir -p /app/data /app/public/uploads /app/.next/cache \
-    && chown -R node:node /app/data /app/public/uploads /app/.next/cache
+# Writable at runtime: ISR/fetch cache, and local image uploads when
+# BLOB_READ_WRITE_TOKEN is not set (mount a volume on /app/public/uploads).
+RUN mkdir -p /app/public/uploads /app/.next/cache \
+    && chown -R node:node /app/public/uploads /app/.next/cache
 
 USER node
-
 EXPOSE 3000
 
-# Simple container healthcheck (Node 22 has global fetch).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://localhost:'+ (process.env.PORT||3000) +'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://localhost:'+(process.env.PORT||3000)+'/api/keep-warm').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["npm", "start"]

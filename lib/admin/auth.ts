@@ -83,3 +83,14 @@ export async function destroyAllSessionsForUser(userId: number): Promise<void> {
 export async function purgeExpiredSessions(): Promise<void> {
   await sql.run("DELETE FROM sessions WHERE expires_at < CURRENT_TIMESTAMP");
 }
+
+/**
+ * The one-time `/studio/setup` page lets whoever opens it first create the
+ * owner account while the users table is empty. That is fine on a laptop but
+ * a takeover window on a public server, so in production it is disabled
+ * unless ALLOW_STUDIO_SETUP=1 is set for the first boot. The normal
+ * production path is `npm run db:seed` with SEED_OWNER_EMAIL/PASSWORD.
+ */
+export function isStudioSetupAllowed(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.ALLOW_STUDIO_SETUP === "1";
+}

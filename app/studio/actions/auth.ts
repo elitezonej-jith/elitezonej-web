@@ -5,7 +5,7 @@ import { z } from "zod";
 import { rateLimit, resetRateLimit } from "../../../lib/admin/rate-limit";
 import {
   SESSION_COOKIE, SESSION_COOKIE_OPTIONS, createSession, destroySession,
-  hashPassword, safeNextPath, verifyPassword,
+  hashPassword, isStudioSetupAllowed, safeNextPath, verifyPassword,
 } from "../../../lib/admin/auth";
 import { countUsers, createUser, getUserByEmail, touchLogin } from "../../../lib/admin/repos/users";
 import { logAudit } from "../../../lib/admin/repos/audit";
@@ -68,6 +68,7 @@ export async function signOutStudioAction(): Promise<void> {
 }
 
 export async function bootstrapStudioOwnerAction(_prev: AuthState, fd: FormData): Promise<AuthState> {
+  if (!isStudioSetupAllowed()) return { error: "Setup is disabled on this server." };
   if ((await countUsers()) > 0) return { error: "Setup is already complete." };
   const parsed = SetupSchema.safeParse({
     email: fd.get("email"),

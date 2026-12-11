@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { countUsers } from "../../../lib/admin/repos/users";
+import { isStudioSetupAllowed } from "../../../lib/admin/auth";
 import SetupForm from "./SetupForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Get started · Studio" };
 
 export default async function StudioSetupPage() {
-  if ((await countUsers()) > 0) notFound();
+  if (!isStudioSetupAllowed() || (await countUsers()) > 0) notFound();
   return (
     <main className="stu-auth stu">
       <div className="stu-auth-card">
