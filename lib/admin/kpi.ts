@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "./db";
+import { istDaysAgo } from "../time";
 
 export type Kpis = {
   revenue30d: number;
@@ -103,11 +104,8 @@ export async function getRevenueByDay(days = 30): Promise<DailyPoint[]> {
   // Fill missing days with zero so the sparkline doesn't compress.
   const map = new Map(rows.map((r) => [r.day, Number(r.total)] as const));
   const out: DailyPoint[] = [];
-  const today = new Date();
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
+    const key = istDaysAgo(i); // SQL buckets by IST day (session time zone)
     out.push({ day: key, total: map.get(key) ?? 0 });
   }
   return out;

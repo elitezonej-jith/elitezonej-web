@@ -15,7 +15,25 @@ type Props = {
  *
  * Flow: Enter phone → Send OTP (via Firebase) → Enter 6-digit code → Verify → return ID token
  */
-export default function PhoneVerification({ phone, onVerified, onCancel }: Props) {
+const FIREBASE_CONFIGURED = Boolean(
+  process.env.NEXT_PUBLIC_FIREBASE_API_KEY && process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+);
+
+export default function PhoneVerification(props: Props) {
+  if (!FIREBASE_CONFIGURED) {
+    return (
+      <div className="phone-verify">
+        <p className="phone-verify__title">Phone verification is unavailable right now.</p>
+        <button type="button" className="phone-verify__cancel" onClick={props.onCancel}>
+          Continue without this discount
+        </button>
+      </div>
+    );
+  }
+  return <PhoneVerificationFlow {...props} />;
+}
+
+function PhoneVerificationFlow({ phone, onVerified, onCancel }: Props) {
   const [step, setStep] = useState<"ready" | "sending" | "code" | "verifying" | "error">("ready");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");

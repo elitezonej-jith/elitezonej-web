@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "../db";
+import { istDaysAgo } from "../../time";
 
 // Owner-only financial read model. Read-only: nothing here writes, and it does
 // not touch the ring-fenced order/payment repos — it just queries their tables.
@@ -99,7 +100,7 @@ export async function getDailyFinance(days: number): Promise<DailyRow[]> {
   const map = new Map(rows.map((r) => [r.day, r] as const));
   const out: DailyRow[] = [];
   for (let i = days - 1; i >= 0; i--) {
-    const key = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    const key = istDaysAgo(i); // SQL buckets by IST day (session time zone)
     const r = map.get(key);
     out.push({ day: key, gross: n(r?.gross), collected: n(r?.collected) });
   }

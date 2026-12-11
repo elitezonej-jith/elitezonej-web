@@ -5,13 +5,10 @@ import ImageUploader from "../../components/ImageUploader";
 import Switch from "../../components/Switch";
 import type { FlashSale } from "../../../../lib/admin/repos/flash-sales";
 import type { Promotion } from "../../../../lib/admin/types";
+import { toDateTimeLocal } from "../../../../lib/admin/format";
 
 const initial: FlashState = {};
 
-function dateLocalForInput(iso: string | null): string {
-  if (!iso) return "";
-  return iso.replace(" ", "T").slice(0, 16);
-}
 
 export default function FlashSaleForm({ sale, promos }: { sale?: FlashSale; promos: Promotion[] }) {
   const [state, action, pending] = useActionState(saveFlashSaleAction, initial);
@@ -69,11 +66,11 @@ export default function FlashSaleForm({ sale, promos }: { sale?: FlashSale; prom
           <div className="stu-row">
             <label className="stu-field">
               <span className="stu-field__label">Start at <span className="stu-field__hint">(blank = now)</span></span>
-              <input name="starts_at" type="datetime-local" defaultValue={dateLocalForInput(sale?.starts_at ?? null)} className="stu-input" />
+              <input name="starts_at" type="datetime-local" defaultValue={toDateTimeLocal(sale?.starts_at ?? null)} className="stu-input" />
             </label>
             <label className="stu-field">
               <span className="stu-field__label">End at *</span>
-              <input name="ends_at" type="datetime-local" required defaultValue={dateLocalForInput(sale?.ends_at ?? null)} className="stu-input" />
+              <input name="ends_at" type="datetime-local" required defaultValue={toDateTimeLocal(sale?.ends_at ?? null)} className="stu-input" />
             </label>
           </div>
         </div>

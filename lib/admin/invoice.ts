@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "./db";
+import { istDay } from "../time";
 
 // ── Business settings for Tax Invoice header ────────────────────────────────
 
@@ -71,11 +72,9 @@ export function invoiceNumber(orderId: string): string {
  * Format date as DD.MM.YYYY (Indian invoice standard)
  */
 export function invoiceDate(isoDate: string): string {
-  const d = new Date(isoDate);
-  if (isNaN(d.getTime())) return isoDate;
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = d.getFullYear();
+  const day = istDay(isoDate); // invoice date = India calendar day
+  if (!day) return isoDate;
+  const [yyyy, mm, dd] = day.split("-");
   return `${dd}.${mm}.${yyyy}`;
 }
 

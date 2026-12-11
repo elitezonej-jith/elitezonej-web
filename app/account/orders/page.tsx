@@ -6,6 +6,7 @@ import { requireCustomer } from "../../../lib/storefront/session";
 import { getCustomerOrdersByEmail } from "../../../lib/admin/repos/customers";
 import "../../styles/account.css";
 import "../../styles/orders.css";
+import { fmtDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 // Private page: keep it out of search results.
@@ -17,10 +18,8 @@ function statusLabel(status: string): string {
 }
 
 function orderDate(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const s = fmtDate(iso);
+  return s === "—" ? "" : s;
 }
 
 export default async function OrdersPage() {

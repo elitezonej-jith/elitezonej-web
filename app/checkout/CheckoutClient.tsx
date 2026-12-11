@@ -1,13 +1,17 @@
 "use client";
 import { useActionState, useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { fmtINR, fmtMeters } from "@/lib/format";
 import { WHATSAPP_DISPLAY } from "@/lib/contact";
 import { useCart } from "../components/CartProvider";
 import { startCheckout, confirmPayment, previewPricing, type CheckoutStartState, type PreviewState } from "./actions";
 import MockPaymentSheet from "./MockPaymentSheet";
-import PhoneVerification from "./PhoneVerification";
+// Firebase (firebase/auth + reCAPTCHA) is large and browser-only: load it only
+// when a first-order promo actually asks for phone verification, and never
+// during the server render (it throws there when Firebase isn't configured).
+const PhoneVerification = dynamic(() => import("./PhoneVerification"), { ssr: false });
 import type { Address } from "../../lib/admin/repos/addresses";
 import "../styles/cart.css";
 import "../styles/addresses.css";

@@ -4,19 +4,10 @@ import { saveBannerAction, type BannerSaveState } from "../../actions/banners";
 import ImageUploader from "../../components/ImageUploader";
 import Switch from "../../components/Switch";
 import type { Banner } from "../../../../lib/admin/repos/banners";
+import { toDateTimeLocal } from "../../../../lib/admin/format";
 
 const initial: BannerSaveState = {};
 
-function dateLocalForInput(value: string | Date | null): string {
-  if (value == null) return "";
-  // SQLite returns TEXT ("2026-05-22 10:38:00"); postgres.js returns a JS Date
-  // for timestamptz. <input type="datetime-local"> wants "YYYY-MM-DDTHH:mm" in
-  // local time. Normalise both cases through a Date first.
-  const d = value instanceof Date ? value : new Date(String(value).replace(" ", "T") + "Z");
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 export default function BannerForm({ banner }: { banner?: Banner }) {
   const [state, action, pending] = useActionState(saveBannerAction, initial);
@@ -169,12 +160,12 @@ export default function BannerForm({ banner }: { banner?: Banner }) {
                 <label className="stu-field">
                   <span className="stu-field__label">Start at</span>
                   <input name="starts_at" type="datetime-local"
-                         defaultValue={dateLocalForInput(banner?.starts_at ?? null)} className="stu-input" />
+                         defaultValue={toDateTimeLocal(banner?.starts_at ?? null)} className="stu-input" />
                 </label>
                 <label className="stu-field">
                   <span className="stu-field__label">End at</span>
                   <input name="ends_at" type="datetime-local"
-                         defaultValue={dateLocalForInput(banner?.ends_at ?? null)} className="stu-input" />
+                         defaultValue={toDateTimeLocal(banner?.ends_at ?? null)} className="stu-input" />
                 </label>
               </div>
             </div>
