@@ -3,10 +3,11 @@ import { requireRole } from "../../../lib/admin/session";
 import {
   getDailyFinance, getFinanceSummary, getOrdersByStatus, getPromoUsage, getTopProducts,
 } from "../../../lib/admin/repos/finance";
+import { getReconciliationIssues } from "../../../lib/admin/repos/reconciliation";
 import PageHead from "../components/PageHead";
 import StatusTag from "../components/StatusTag";
 import EmptyState from "../components/EmptyState";
-import { rupees, deltaPct } from "../../../lib/admin/format";
+import { rupees, deltaPct, dateShort } from "../../../lib/admin/format";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Finance · Console" };
@@ -52,9 +53,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   await requireRole("owner");
   const sp = await searchParams;
   const days = RANGES.includes(Number(sp.range)) ? Number(sp.range) : 30;
-  const [s, daily, byStatus, top, promos] = await Promise.all([
+  const [s, daily, byStatus, top, promos, issues] = await Promise.all([
     getFinanceSummary(days), getDailyFinance(days), getOrdersByStatus(days),
-    getTopProducts(days), getPromoUsage(days),
+    getTopProducts(days), getPromoUsage(days), getReconciliationIssues(),
   ]);
   const delta = deltaPct(s.gross, s.grossPrior);
   const none = s.orders === 0 && s.grossPrior === 0;
@@ -84,8 +85,34 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <Tile label="GST in orders" value={rupees(s.gst)} sub="Included in order value" />
         <Tile label="Discounts given" value={rupees(s.discounts)} sub="Offers, coupons, flash sales" />
         <Tile label="Cancelled value" value={rupees(s.cancelled)} sub="Lost to cancellations" />
+        <Tile testId="fin-refunded" label="Refunded" value={rupees(s.refunded)} sub="Money given back" />
         <Tile testId="fin-stock" label="Stock on hand (retail)" value={rupees(s.stockValue)} sub={`${s.stockUnits} units`} />
       </div>
+
+      <section className="stu-card" style={{ marginTop: 24 }} data-testid="fin-reconciliation">
+        <header className="stu-card__head">
+          <h3>Payment reconciliation</h3>
+          <span style={{ fontSize: 12, color: "var(--stu-text-3)" }}>
+            {issues.length === 0 ? "Orders, payments and Razorpay agree" : `${issues.length} need attention`}
+          </span>
+        </header>
+        <div className="stu-card__body--flush">
+          {issues.length === 0 ? (
+            <EmptyState title="Everything reconciles" />
+          ) : (
+            <div className="stu-tbl-wrap"><table className="stu-tbl">
+              <thead><tr><th>Order</th><th>Problem</th><th>Amount</th><th>When</th></tr></thead>
+              <tbody>{issues.map((i, k) => (
+                <tr key={`${i.kind}-${i.orderId ?? k}-${k}`}>
+                  <td>{i.orderId ? <Link href={`/studio/orders/${i.orderId}`}>{i.orderId}</Link> : "—"}</td>
+                  <td style={{ color: i.severity === "high" ? "var(--stu-error)" : undefined }}>{i.detail}</td>
+                  <td>{i.amount != null ? rupees(i.amount) : "—"}</td>
+                  <td>{i.at ? dateShort(i.at) : "—"}</td>
+                </tr>))}</tbody>
+            </table></div>
+          )}
+        </div>
+      </section>
 
       <section className="stu-card" style={{ marginTop: 24 }}>
         <header className="stu-card__head"><h3>Daily orders</h3>

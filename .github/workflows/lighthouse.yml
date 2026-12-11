@@ -28,6 +28,8 @@ jobs:
       DATABASE_URL: postgres://ezj:ezj@localhost:5432/elitezonej
       # CI-only throwaway values (not secrets).
       CHECKOUT_TOKEN_SECRET: ci-only-checkout-token-secret-0123456789
+      # No Razorpay keys in CI: allow the simulated payment for this run only.
+      ALLOW_SANDBOX_PAYMENTS: "1"
       SEED_OWNER_EMAIL: ci-owner@example.com
       SEED_OWNER_PASSWORD: ci-only-owner-password
     steps:

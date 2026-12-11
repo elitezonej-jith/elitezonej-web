@@ -48,6 +48,8 @@ export async function resolveCustomer(
 export function safeNextPath(next: string | null | undefined): string {
   if (!next || typeof next !== "string") return "/account";
   if (!next.startsWith("/") || next.startsWith("//")) return "/account";
+  // Browsers treat "\" like "/", so "/\evil.com" is protocol-relative too.
+  if (next.includes("\\")) return "/account";
   if (/[\s\x00-\x1f]/.test(next)) return "/account";
   // Never bounce back into an auth page.
   if (next.startsWith("/login") || next.startsWith("/signup")) return "/account";

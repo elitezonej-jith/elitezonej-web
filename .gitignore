@@ -67,3 +67,6 @@ CLAUDE.md
 KT.md
 # Lighthouse CI reports
 .lighthouseci/
+
+# Local photo storage (UPLOAD_DIR)
+/storage/

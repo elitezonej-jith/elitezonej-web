@@ -78,10 +78,11 @@ ENV NODE_ENV=production \
 
 COPY --from=builder /app ./
 
-# Writable at runtime: ISR/fetch cache, and local image uploads when
-# BLOB_READ_WRITE_TOKEN is not set (mount a volume on /app/public/uploads).
-RUN mkdir -p /app/public/uploads /app/.next/cache \
-    && chown -R node:node /app/public/uploads /app/.next/cache
+# Writable at runtime: ISR/fetch cache, and uploaded photos (UPLOAD_DIR,
+# served at /media/...). Mount a persistent volume on /app/storage.
+ENV UPLOAD_DIR=/app/storage
+RUN mkdir -p /app/storage /app/.next/cache \
+    && chown -R node:node /app/storage /app/.next/cache
 
 USER node
 EXPOSE 3000

@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { priceCart, type CartLineInput } from "../../lib/storefront/checkout";
@@ -12,6 +13,7 @@ import {
   publicKeyId,
 } from "../../lib/storefront/payments/razorpay";
 import { settleCapturedPayment } from "../../lib/storefront/payments/settle";
+import { sandboxPaymentsAllowed } from "../../lib/storefront/payments";
 import {
   createPendingOrder,
   fulfilOrderPaid,
@@ -65,7 +67,7 @@ export type CheckoutStartState = {
 
 async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  return ipFromHeaders(h);
 }
 
 /** Rebuilds the start state for an order a prior submission already created
@@ -420,11 +422,30 @@ export async function confirmPayment(input: {
       });
       return { ok: true, orderId };
     case "refunded":
+      return {
+        ok: false,
+        error:
+          result.reason === "order_cancelled"
+            ? "This order was cancelled before your payment arrived. Your payment has been refunded in full and should reach you in 5–7 working days."
+            : "Sorry — an item in your order sold out while you were paying. Your payment has been refunded in full and should reach you in 5–7 working days.",
+      };
     case "refund_in_progress":
       return {
         ok: false,
         error:
-          "Sorry — an item in your order sold out while you were paying. Your payment has been refunded in full and should reach you in 5–7 working days.",
+          "Sorry — this order can no longer be fulfilled. Your payment is being refunded in full and should reach you in 5–7 working days.",
+      };
+    case "closed":
+      await logAudit({
+        user_id: null,
+        action: "payment_on_closed_order",
+        entity: "order",
+        entity_id: orderId,
+        payload: { payment_id: input.razorpay_payment_id, error: result.error },
+      });
+      return {
+        ok: false,
+        error: "This order is already closed. Our team has been alerted and will refund any payment taken — please don't pay again.",
       };
     case "refund_failed":
       return {
@@ -451,6 +472,12 @@ export async function confirmMockPayment(input: {
 }): Promise<ConfirmState> {
   if (razorpayConfigured()) {
     return { ok: false, error: "Sandbox is disabled — the live gateway is active." };
+  }
+  // Never in production: without this, a missing Razorpay key would let any
+  // shopper mark their own order paid (it happened on the live site in
+  // June–July). ALLOW_SANDBOX_PAYMENTS=1 is for CI / local `next start` only.
+  if (!sandboxPaymentsAllowed()) {
+    return { ok: false, error: "Online payment is unavailable right now. Please try again later." };
   }
   const ip = await clientIp();
   if (!rateLimit(`mockpay:${ip}`, 20, 10 * 60 * 1000).ok) {

@@ -111,6 +111,43 @@ export async function fetchRazorpayPayment(
   }
 }
 
+export type RazorpayOrderPayment = {
+  id: string;
+  amount: number;   // paise
+  currency: string;
+  status: string;   // created | authorized | captured | refunded | failed
+  order_id: string | null;
+};
+
+/** Lists the payment attempts made against a Razorpay order — used by the
+ *  reconciliation sweep to find money that was taken but never confirmed
+ *  (callback lost and webhook missing). Returns null if keys are absent or
+ *  the call fails, so the caller retries later rather than guessing. */
+export async function fetchRazorpayOrderPayments(
+  providerOrderId: string,
+): Promise<RazorpayOrderPayment[] | null> {
+  const k = keys();
+  if (!k) return null;
+  const auth = Buffer.from(`${k.id}:${k.secret}`).toString("base64");
+  try {
+    const res = await fetch(`${API}/orders/${encodeURIComponent(providerOrderId)}/payments`, {
+      headers: { Authorization: `Basic ${auth}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { items?: Array<Partial<RazorpayOrderPayment>> };
+    return (j.items ?? []).map((p) => ({
+      id: String(p.id ?? ""),
+      amount: Number(p.amount ?? 0),
+      currency: String(p.currency ?? ""),
+      status: String(p.status ?? ""),
+      order_id: p.order_id ?? null,
+    }));
+  } catch {
+    return null;
+  }
+}
+
 /** Captures an `authorized` payment. Needed when the account's auto-capture
  *  setting is off — an authorized-but-uncaptured payment is auto-refunded by
  *  Razorpay after a few days, so it must never be treated as paid. Returns the

@@ -1,4 +1,5 @@
 "use server";
+import { ipFromHeaders } from "@/lib/client-ip";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -23,7 +24,7 @@ export type PublicBookingState = { ok?: boolean; error?: string };
 // Called from the PUBLIC /bespoke form. No auth required.
 export async function submitBespokeBooking(_prev: PublicBookingState, fd: FormData): Promise<PublicBookingState> {
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = ipFromHeaders(h);
   // Max 5 bookings per IP per hour — generous for real users, throttles spam.
   const rl = rateLimit(`booking:${ip}`, 5, 60 * 60 * 1000);
   if (!rl.ok) {

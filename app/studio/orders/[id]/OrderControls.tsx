@@ -1,5 +1,5 @@
 "use client";
-import { setOrderStatusStudioAction, shipOrderStudioAction, markDeliveredStudioAction, saveOrderNotesStudioAction } from "../../actions/orders";
+import { setOrderStatusStudioAction, shipOrderStudioAction, markDeliveredStudioAction, saveOrderNotesStudioAction, refundOrderStudioAction } from "../../actions/orders";
 
 const FLOW = [
   { key: "new", label: "New" },
@@ -12,8 +12,16 @@ type CourierOption = { code: string; name: string };
 type TrackingInfo = { courier_name: string | null; tracking_number: string | null; tracking_url: string | null; shipped_at: string | null };
 type OrderItem = { product_name: string; size: string | null; qty: number; unit_price: number };
 
-export default function OrderControls({ id, status, notes, couriers, tracking, items, orderSummary }: {
+const PAYMENT_LABEL: Record<string, string> = {
+  paid: "Paid", pending: "Awaiting payment", failed: "Payment failed", refunded: "Refunded",
+};
+
+export default function OrderControls({ id, status, notes, couriers, tracking, items, orderSummary, paymentStatus, total, canRefund }: {
   id: string; status: string; notes: string;
+  paymentStatus: string;
+  total: number;
+  /** Owner only — refunds and cancelling paid orders. */
+  canRefund: boolean;
   couriers: CourierOption[];
   tracking: TrackingInfo;
   items?: OrderItem[];
@@ -43,13 +51,46 @@ export default function OrderControls({ id, status, notes, couriers, tracking, i
           )}
           <div className="stu-btn-row">
             {FLOW.map((s) => (
-              <form key={s.key} action={setOrderStatusStudioAction}>
+              <form
+                key={s.key}
+                action={setOrderStatusStudioAction}
+                onSubmit={(e) => {
+                  if (s.key !== "cancelled" || status === "cancelled" || paymentStatus !== "paid") return;
+                  if (!canRefund) {
+                    e.preventDefault();
+                    alert("This order is paid. Only the owner can cancel it, because cancelling refunds the payment.");
+                    return;
+                  }
+                  if (!confirm(`This order is paid. Cancelling it refunds ₹${total.toLocaleString("en-IN")} to the customer. Continue?`)) e.preventDefault();
+                }}
+              >
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="status" value={s.key} />
                 <button type="submit" disabled={isTerminal} className={`stu-btn stu-btn--sm ${status === s.key ? (s.key === "cancelled" ? "stu-btn--danger" : "stu-btn--primary") : "stu-btn--ghost"}`}>{s.label}</button>
               </form>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="stu-card" data-testid="order-payment">
+        <header className="stu-card__head"><h3>Payment</h3></header>
+        <div className="stu-card__body stu-stack">
+          <p className="stu-hint">
+            {PAYMENT_LABEL[paymentStatus] ?? paymentStatus}
+            {canRefund && <> · ₹{total.toLocaleString("en-IN")}</>}
+          </p>
+          {canRefund && paymentStatus === "paid" && (
+            <form
+              action={refundOrderStudioAction}
+              onSubmit={(e) => {
+                if (!confirm(`Refund ₹${total.toLocaleString("en-IN")} to the customer? Online payments go back to their card/UPI through Razorpay; cash/UPI walk-ins are recorded as handed back.`)) e.preventDefault();
+              }}
+            >
+              <input type="hidden" name="id" value={id} />
+              <button type="submit" className="stu-btn stu-btn--sm stu-btn--danger">Refund payment</button>
+            </form>
+          )}
         </div>
       </section>
 

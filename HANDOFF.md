@@ -100,3 +100,17 @@ Found by an end-to-end owner-console → storefront test against a production bu
 - Staff: edit + stock only. Create, delete, duplicate and publish of products and categories, and the category-filter editor, are owner-only.
 - Customers: Google sign-in; set or change a password from the account page (signs out other devices).
 - Security: CSP and security headers, production startup config check, setup page off in production, guest-account takeover and OTP brute-force closed.
+
+## 9. December 2026 — payment reconciliation and local photos (branch `fix/payments-and-photos`)
+
+Found by auditing the live data (copy of Neon, 38 orders):
+- **The Razorpay webhook never delivered a payment event** on the live site (only the setup ping). Orders paid by shoppers who closed the tab stayed "pending". Now: a reconciliation sweep (`lib/storefront/payments/reconcile.ts`, every 5 min) asks Razorpay about unconfirmed orders and settles them; Finance → Payment reconciliation lists anything that needs a human (including "webhook silent").
+- **Simulated payment was live in production when keys were missing** (4 orders "paid" for free in June–July). Now refused in production; the server won't start without Razorpay keys unless `ALLOW_SANDBOX_PAYMENTS=1` (CI/local only).
+- **A late "captured" event could re-mark a refunded order as paid.** `fulfilOrderPaid` now only settles pending/failed, not-cancelled orders; money for an order cancelled before payment is refunded automatically.
+- **Walk-in sales never reduced stock** (SQLite-only `MAX(0, …)` failed on Postgres and was swallowed). Walk-ins now run in one transaction, get a payment record, and edits move stock/totals/payment.
+- **Refunds:** partial refunds add up (`payments.refunded_paise`, `payment_refunds`); owner can refund from the order page; cancelling a paid order refunds it first.
+- **Confirming an order with a sold-out line** used to commit the earlier lines' stock deduction; it now rolls back.
+- Finance: "Collected" counts all money held, "Awaiting payment" only pending, new "Refunded" tile.
+- Migration 0019 backfills payment rows for walk-ins and recomputes customer totals.
+
+Photos: uploads now go to local disk (`UPLOAD_DIR`, served at `/media/...`) — files written to `public/` after a build are not served by `next start`. All 2,726 existing photos are still only in the Vercel Blob store, which is **suspended**; `npm run photos:mirror` copies them once it is reactivated (see DEPLOY.md).

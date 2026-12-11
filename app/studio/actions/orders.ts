@@ -2,7 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireUser } from "../../../lib/admin/session";
+import { requireUser, requireRole } from "../../../lib/admin/session";
+import { refundOrderPayment } from "../../../lib/storefront/payments/refund-order";
 import { setOrderStatus, getOrderItems, shipOrder, markDelivered, setOrderNotes } from "../../../lib/admin/repos/orders";
 import { logAudit } from "../../../lib/admin/repos/audit";
 import { sql } from "../../../lib/admin/db";
@@ -24,35 +25,39 @@ async function deductStock(orderId: string): Promise<string | null> {
     const key = `${it.product_slug}::${it.size || "_"}`;
     agg[key] = (agg[key] || 0) + it.qty;
   }
-  // Check + deduct in transaction
-  return sql.tx(async (t) => {
-    for (const [key, qty] of Object.entries(agg)) {
-      const [slug, size] = key.split("::");
-      if (!size || size === "_") continue;
-      const row = await t.get<{ stock: number }>(
-        "SELECT stock FROM inventory WHERE product_slug = ? AND size = ?",
-        [slug, size],
-      );
-      if (!row) continue; // Not tracked — skip
-      if (row.stock < qty) {
-        return `Insufficient stock for "${slug}" size ${size} (need ${qty}, have ${row.stock})`;
+  // Check + deduct in one transaction. A failure THROWS so the transaction
+  // rolls back — returning an error from inside it would commit the lines
+  // already deducted.
+  try {
+    await sql.tx(async (t) => {
+      for (const [key, qty] of Object.entries(agg)) {
+        const [slug, size] = key.split("::");
+        if (!size || size === "_") continue;
+        const row = await t.get<{ stock: number }>(
+          "SELECT stock FROM inventory WHERE product_slug = ? AND size = ?",
+          [slug, size],
+        );
+        if (!row) continue; // Not tracked — skip
+        if (row.stock < qty) {
+          throw new StockError(`Insufficient stock for "${slug}" size ${size} (need ${qty}, have ${row.stock})`);
+        }
+        const r = await t.run(
+          "UPDATE inventory SET stock = stock - ?, oos_flag = CASE WHEN stock - ? <= 0 THEN 1 ELSE 0 END WHERE product_slug = ? AND size = ? AND stock >= ?",
+          [qty, qty, slug, size, qty],
+        );
+        if (r.count === 0) {
+          throw new StockError(`Insufficient stock for "${slug}" size ${size} (concurrent depletion)`);
+        }
       }
-    }
-    // All checks passed — deduct (with WHERE guard for safety)
-    for (const [key, qty] of Object.entries(agg)) {
-      const [slug, size] = key.split("::");
-      if (!size || size === "_") continue;
-      const r = await t.run(
-        "UPDATE inventory SET stock = stock - ?, oos_flag = CASE WHEN stock - ? <= 0 THEN 1 ELSE 0 END WHERE product_slug = ? AND size = ? AND stock >= ?",
-        [qty, qty, slug, size, qty],
-      );
-      if (r.count === 0) {
-        return `Insufficient stock for "${slug}" size ${size} (concurrent depletion)`;
-      }
-    }
+    });
     return null;
-  });
+  } catch (err) {
+    if (err instanceof StockError) return err.message;
+    throw err;
+  }
 }
+
+class StockError extends Error {}
 
 async function restoreStock(orderId: string): Promise<void> {
   const items = await getOrderItems(orderId);
@@ -89,9 +94,22 @@ export async function setOrderStatusStudioAction(fd: FormData): Promise<void> {
   if (!id) return;
 
   // Get current status
-  const order = await sql.get<{ status: string }>("SELECT status FROM orders WHERE id = ?", [id]);
+  const order = await sql.get<{ status: string; payment_status: string }>(
+    "SELECT status, payment_status FROM orders WHERE id = ?",
+    [id],
+  );
   if (!order) return;
   const oldStatus = order.status;
+
+  // Cancelling a PAID order means giving the money back. Owner only; the
+  // refund must succeed before the order is cancelled.
+  if (newStatus === "cancelled" && order.payment_status === "paid" && oldStatus !== "shipped" && oldStatus !== "fulfilled") {
+    const owner = await requireRole("owner");
+    const r = await refundOrderPayment(id, owner.id);
+    if (!r.ok) {
+      redirect(`/studio/orders/${id}?flash=${encodeURIComponent(`Not cancelled — ${r.error}`)}`);
+    }
+  }
 
   // Block invalid transitions — shipped/fulfilled orders are terminal for these buttons
   if (oldStatus === "shipped" || oldStatus === "fulfilled") {
@@ -167,4 +185,21 @@ export async function saveOrderNotesStudioAction(fd: FormData): Promise<void> {
   await logAudit({ user_id: me.id, action: "save_order_notes", entity: "order", entity_id: id });
   revalidatePath(`/studio/orders/${id}`);
   redirect(`/studio/orders/${id}?flash=${encodeURIComponent("Notes saved")}`);
+}
+/** Owner: refund an order's payment without changing its status (e.g. a
+ *  return after delivery, or an order cancelled before refunds existed). */
+export async function refundOrderStudioAction(fd: FormData): Promise<void> {
+  const me = await requireRole("owner");
+  const id = String(fd.get("id") ?? "");
+  if (!id) return;
+  const r = await refundOrderPayment(id, me.id);
+  revalidatePath("/studio/orders");
+  revalidatePath(`/studio/orders/${id}`);
+  revalidatePath("/studio/finance");
+  const msg = r.ok
+    ? r.provider === "razorpay"
+      ? `Refunded ₹${(r.amountPaise / 100).toLocaleString("en-IN")} via Razorpay (${r.refundId})`
+      : `Recorded ₹${(r.amountPaise / 100).toLocaleString("en-IN")} as refunded to the customer`
+    : r.error;
+  redirect(`/studio/orders/${id}?flash=${encodeURIComponent(msg)}`);
 }

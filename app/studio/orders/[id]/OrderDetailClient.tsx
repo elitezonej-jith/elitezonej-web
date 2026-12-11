@@ -132,6 +132,9 @@ export default function OrderDetailClient({ order, items, products, couriers, is
             tracking={{ courier_name: order.courier_name, tracking_number: order.tracking_number, tracking_url: order.tracking_url, shipped_at: order.shipped_at }}
             items={items.map(it => ({ product_name: it.product_name ?? it.product_slug, size: it.size, qty: it.qty, unit_price: it.unit_price }))}
             orderSummary={orderSummary}
+            paymentStatus={order.payment_status}
+            total={Number(order.total)}
+            canRefund={!isStaff}
           />
           <section className="stu-card">
             <header className="stu-card__head"><h3>Customer</h3></header>
