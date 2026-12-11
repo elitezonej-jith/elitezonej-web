@@ -29,7 +29,7 @@ no CSS Modules, no utility classes.
   assignment, offers, flash sales, settings); staff see their own tasks and
   day-to-day pages. `proxy.ts` 308-redirects every `/admin/*` URL to `/studio/*`.
 - API routes: `app/api/studio/` (upload, category-filters), `app/api/webhooks/razorpay/`,
-  plus storefront helpers (`img`, `search-index`, `reviews/eligibility`, `keep-warm`).
+  plus storefront helpers (`img`, `search`, `reviews/eligibility`, `keep-warm`, `cron/email-outbox`).
 - Server actions: `app/**/actions/` and `app/**/actions.ts` (marked
   `"use server"`). Data access goes through `lib/admin/repos/*` (`server-only`; go through the
   `sql` client in `lib/admin/db.ts`; PostgreSQL is the only database).
@@ -63,7 +63,7 @@ CI runs Lighthouse (mobile) on every pull request and fails below the budget
 in `lighthouserc.json`. Background: docs/performance-strategy.md. Do not:
 - Pass large data from a server component into every page. Anything only
   some visitors need (e.g. the search index) is fetched on demand from an
-  API route (`/api/search-index`).
+  API route (e.g. `/api/search`, `/api/reviews/eligibility`).
 - Call React state setters on every animation frame. Write per-frame values
   to a CSS variable on a ref instead.
 - Run `requestAnimationFrame`/`setInterval` loops while the element is off

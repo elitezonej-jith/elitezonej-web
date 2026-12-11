@@ -14,7 +14,7 @@
 ## Caching
 - **Homepage (`/`)**: ISR, `revalidate = 60`. Studio saves call `revalidatePath("/")`. The build prerenders it, so the build needs `DB_DRIVER=postgres` + `DATABASE_URL` (Production has both; Preview lacks `DB_DRIVER`).
 - **Product pages (`/products/[slug]`)**: ISR, `revalidate = 300`, rendered on first visit (`generateStaticParams` returns `[]`). Review eligibility is per-visitor, so it is fetched from `/api/reviews/eligibility` in the browser; the page itself must not read cookies.
-- **Search index**: `/api/search-index`, CDN-cached 5 min, loaded only when a visitor uses search.
+- **Search**: Postgres full-text + trigram index (`product_search`, migration 0017). The search bar calls `/api/search?q=` (≤10 results, CDN-cached 60 s); `/search` is paginated server-side.
 - **Images**: `/api/img` resizes Blob uploads and `/generated/` images to allow-listed widths (`lib/image-widths.ts`); CDN-cached for a year. Falls back to the original on error.
 - Storefront catalog reads use `unstable_cache` in the repo layer. The commerce write path is intentionally **not** cached (correctness > latency for money/stock).
 

@@ -75,7 +75,7 @@ Without Razorpay keys, checkout runs in **offline mode**: orders are saved as `p
 ## Layout
 
 ```
-app/                 storefront routes, app/studio (console), app/api (img, webhooks, search-index…)
+app/                 storefront routes, app/studio (console), app/api (img, webhooks, search, cron…)
   studio/actions/    console server actions (each calls requireUser / requireRole)
 lib/admin/db.ts      the `sql` client every repo uses (get / all / run / tx)
 lib/admin/repos/     all SQL lives here
