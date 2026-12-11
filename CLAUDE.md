@@ -2,8 +2,8 @@
 
 # Elite Zone J — project context
 
-Bespoke-tailoring e-commerce site: public storefront + an Admin operator panel
-+ a Studio content panel, in a single Next.js app.
+Bespoke-tailoring e-commerce site: public storefront + one role-based
+operations console (`/studio`, owner/staff), in a single Next.js app.
 
 ## Stack (exact versions in use)
 - Next.js **16.2.4** (non-standard build — see AGENTS.md), React **19.2.4**
@@ -26,8 +26,9 @@ Bespoke-tailoring e-commerce site: public storefront + an Admin operator panel
    explicit approval.
 2. Serverless persistence is **ephemeral by design**; live payments are
    intentionally disabled in that mode. Not a bug.
-3. Every authenticated page must call its own `requireUser()` /
-   `requireRole()` / `requireCustomer()` guard — there is no auth middleware.
+3. Every authenticated page and action must call its own `requireUser()` /
+   `requireRole()` / `requireCustomer()` guard — `proxy.ts` only checks that a
+   session cookie exists.
 
 ## Top "don't do this"
 - Don't add Tailwind or hardcode colours/spacing — use `var(--token)`.

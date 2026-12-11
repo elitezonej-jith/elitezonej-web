@@ -551,18 +551,21 @@ header.site {
 }
 
 .header-nav {
+  position: relative;
   display: flex;
   justify-content: center;
   border-top: 1px solid var(--paper-3);
-  padding: 16px 48px;          /* aligned with container padding */
+  padding: 10px var(--pad-x-d, 48px);
 }
 .header-nav .nav-primary {
   display: flex !important;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
   width: 100%;
-  max-width: 1100px;                            /* tighten gap by limiting width */
-  list-style: none; margin: 0; padding: 0;
-  gap: 0;
+  max-width: var(--container);
+  list-style: none; margin: 0 auto; padding: 0;
+  gap: 4px clamp(12px, 1.3vw, 22px);
 }
 .header-nav .nav-primary > li {
   flex: 0 0 auto;
@@ -570,15 +573,18 @@ header.site {
 .header-nav .nav-primary > li > a {
   color: var(--ink) !important;
   font-family: var(--font-body);
-  font-size: 15px;                              /* +2px over Disturbia */
+  font-size: 12px;
   font-weight: 500;                             /* slightly heavier — reads stronger */
-  letter-spacing: 0.22em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
+  white-space: nowrap;
   border-bottom: 0 !important;
-  padding: 8px 0;
+  padding: 8px 2px;
   position: relative;
   transition: color 0.45s cubic-bezier(.785,.135,.15,.86);
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 /* Left-to-right underline slide — same easing/curve as the button
    ::before scaleX reveal so all hover motion in the nav reads as
@@ -591,7 +597,7 @@ header.site {
 .header-nav .nav-primary > li > a::after {
   content: "";
   position: absolute;
-  left: 0; right: 0; bottom: 2px;
+  left: 0; right: 0; bottom: 8px;
   height: 1.5px;
   background: currentColor;
   transform: scaleX(0);
@@ -621,7 +627,7 @@ header.site {
    language as the rest of the nav. */
 .header-nav .nav-primary > li > a .nav-caret {
   display: inline-block;
-  margin-left: 6px;
+  margin-left: 5px;
   vertical-align: middle;
   color: currentColor;
   transition: transform 0.45s cubic-bezier(.785,.135,.15,.86);
@@ -633,9 +639,10 @@ header.site {
   transform: rotate(180deg);
 }
 
-@media (max-width: 1100px) {
-  .header-nav { padding: 14px 32px; }
-  .header-nav .nav-primary > li > a { font-size: 13px; letter-spacing: 0.18em; }
+@media (max-width: 1360px) {
+  .header-nav { padding: 10px 28px; }
+  .header-nav .nav-primary { gap: 4px 14px; }
+  .header-nav .nav-primary > li > a { font-size: 11.5px; letter-spacing: 0.11em; }
 }
 
 /* =============================================================
@@ -643,17 +650,16 @@ header.site {
    Original: each <li.has-mega> is the position context, so the panel
    centres on the LI. For first/last items (e.g. MEN at left edge)
    the panel shifts past the viewport edge.
-   Fix: make the NAV-PRIMARY container the position context. The
-   panel always centres on the nav row (which is centred on the page),
-   so it stays within the viewport regardless of which item triggered it.
+   Fix: make .header-nav the position context so the panel spans
+   the full header width flush beneath the nav row.
    ============================================================= */
-.header-nav .nav-primary { position: relative; }
+.header-nav .nav-primary { position: static; }
 .header-nav .nav-primary li.has-mega {
   position: static;                    /* overrides globals.css */
   /* Bridge: extend the hit-test area down so the cursor can travel
      from the nav text into the mega panel without crossing dead space. */
-  padding-bottom: 14px;
-  margin-bottom: -14px;                /* compensate so layout doesn't grow */
+  padding-bottom: 10px;
+  margin-bottom: -10px;                /* compensate so layout doesn't grow */
 }
 
 /* Full-width mega panel — spans the entire nav-primary container.

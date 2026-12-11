@@ -16,25 +16,28 @@ no CSS Modules, no utility classes.
   `--paper`, `--s-*` spacing scale, `--t-*` type scale). This is the single
   source of truth — reference tokens (`var(--accent)`), never hardcode values.
 - Per-surface stylesheets: `app/styles/*.css` (storefront),
-  `app/admin/styles/admin.css` (namespaced `.adm-*`),
-  `app/studio/styles/studio.css` (namespaced `.stu-*`). Keep the namespaces.
+  `app/studio/styles/studio.css` (console, namespaced `.stu-*`). Keep the namespaces.
 
 ## Three surfaces, one app (code lives in `app/`, not `src/`)
 - **Public storefront** — `app/` root + `/cart`, `/collection`, `/products`,
   `/checkout`, `/account`, `/login`, `/signup`, `/wishlist`, `/bespoke`.
   Customer session or public.
-- **Admin** ("Atelier Ledger") — `app/admin/`. Admin session, roles
-  `owner`/`staff`.
-- **Studio** — `app/studio/`. Same admin session cookie and same DB tables as
-  Admin; just a separate login page and UI.
-- API routes: only `app/api/studio/upload/` and `app/api/webhooks/razorpay/`.
+- **Console** — `app/studio/`. One role-based operations console (the old
+  separate Admin panel was merged in; `app/admin/` no longer exists).
+  One login (`/studio/login`), one session cookie (`ezj_admin_session`).
+  Roles `owner`/`staff`: owner sees everything (Finance, Team, task
+  assignment, offers, flash sales, settings); staff see their own tasks and
+  day-to-day pages. `proxy.ts` 308-redirects every `/admin/*` URL to `/studio/*`.
+- API routes: `app/api/studio/` (upload, category-filters), `app/api/webhooks/razorpay/`,
+  plus storefront helpers (`img`, `search-index`, `reviews/eligibility`, `keep-warm`).
 - Server actions: `app/**/actions/` and `app/**/actions.ts` (marked
-  `"use server"`). Data access goes through `lib/admin/repos/*` (synchronous,
-  `server-only`).
-- Auth gate is NOT middleware. Each page Server Component calls
-  `requireUser()` / `requireRole("owner")` / `requireCustomer()` at the top;
-  the layout only hides/shows the nav. Add the guard to every new
-  authenticated page.
+  `"use server"`). Data access goes through `lib/admin/repos/*` (`server-only`; go through the
+  `sql` client in `lib/admin/db.ts`, SQLite locally, Postgres via `DB_DRIVER=postgres`).
+- Auth is two-layer. `proxy.ts` only checks that a session cookie exists
+  (redirects to `/studio/login` or `/login`); it does NOT validate the session
+  or role. Each page Server Component and server action must still call
+  `requireUser()` / `requireRole("owner")` / `requireCustomer()` — that is the real
+  enforcement. Add the guard to every new authenticated page and action.
 
 ## Ring-fenced: payments, orders, persistence (do NOT refactor without approval)
 These files encode money-safety and security invariants. Do not restructure,
@@ -50,9 +53,9 @@ These files encode money-safety and security invariants. Do not restructure,
 Known constraint (already by design — do not "fix"): on Vercel/serverless the
 SQLite file can't persist, so `lib/admin/db.ts` falls back to an in-memory DB
 that resets on cold start. Live payments are intentionally hard-disabled in that
-mode via `isEphemeralPersistence()`. `lib/db/sql.ts` is a dormant Postgres
-migration stub — nothing imports it yet; activating it is a deliberate,
-approved task, not a casual change.
+mode via `isEphemeralPersistence()`. `lib/db/sql.ts` is the driver-agnostic SQL layer
+imported by `lib/admin/db.ts`; Postgres is selected with `DB_DRIVER=postgres`
+(see HANDOFF.md and `migrations/`). Changing it is an approved task, not a casual change.
 
 ## Performance rules (the storefront must stay fast on phones)
 CI runs Lighthouse (mobile) on every pull request and fails below the budget
