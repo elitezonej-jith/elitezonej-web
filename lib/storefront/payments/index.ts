@@ -28,14 +28,14 @@ export async function createProviderOrder(args: {
   receipt: string;
 }): Promise<CreatedProviderOrder> {
   if (activeProvider() === "razorpay") {
-    // Gate (RF-7): only take a real payment when a durable Postgres database
+    // Gate (RF-7): only take a real payment when the Postgres database
     // is confirmed reachable. Fail-closed — any probe failure keeps live
     // payments disabled rather than risk money the system can't durably
-    // record. Replaces the old VERCEL-keyed ephemeral hard-disable.
+    // record.
     if (!(await isDurablePersistence())) {
       throw new Error(
         "Live payments are disabled: a durable database is not confirmed. " +
-          "Set DB_DRIVER=postgres with a reachable DATABASE_URL before accepting real payments.",
+          "Set a reachable DATABASE_URL and run the migrations before accepting real payments.",
       );
     }
     const o = await createRazorpayOrder(args);

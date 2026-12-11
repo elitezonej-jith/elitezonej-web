@@ -20,7 +20,8 @@ type FilterCount = { category_id: number; cnt: number };
 type ProductCount = { slug: string; cnt: number };
 
 export default async function CategoriesPage({ searchParams }: SP) {
-  await requireUser("/studio/login");
+  const me = await requireUser("/studio/login");
+  const isOwner = me.role === "owner";
   const sp = await searchParams;
 
   const all = await sql.all<Cat>("SELECT id, parent_id, name, slug, gender, sort_order, enabled FROM categories ORDER BY sort_order ASC, name ASC");
@@ -51,9 +52,11 @@ export default async function CategoriesPage({ searchParams }: SP) {
     <div className="stu-page">
       <FlashToast flash={sp.flash} />
       <PageHead title="Categories" sub="Organize your store navigation. Add subcategories and filters for each.">
-        <Link href="/studio/categories/new" className="stu-btn stu-btn--primary">
-          <IconPlus width={16} height={16} /> New category
-        </Link>
+        {isOwner && (
+          <Link href="/studio/categories/new" className="stu-btn stu-btn--primary">
+            <IconPlus width={16} height={16} /> New category
+          </Link>
+        )}
       </PageHead>
 
       {all.length === 0 ? (
@@ -106,18 +109,22 @@ export default async function CategoriesPage({ searchParams }: SP) {
                             </div>
                           )}
 
-                          <Link href={`/studio/categories/new?parent=${mid.id}`} className="cat-card__add">
-                            + Add subcategory
-                          </Link>
+                          {isOwner && (
+                            <Link href={`/studio/categories/new?parent=${mid.id}`} className="cat-card__add">
+                              + Add subcategory
+                            </Link>
+                          )}
                         </div>
                       );
                     })}
                   </div>
                 )}
 
-                <Link href={`/studio/categories/new?parent=${top.id}`} className="cat-card__add">
-                  + Add subcategory to {top.name}
-                </Link>
+                {isOwner && (
+                  <Link href={`/studio/categories/new?parent=${top.id}`} className="cat-card__add">
+                    + Add subcategory to {top.name}
+                  </Link>
+                )}
               </div>
             );
           })}

@@ -25,7 +25,8 @@ type Cat = {
 type Prod = { slug: string; name: string; category: string | null; sub: string | null; thumbnail: string | null };
 
 export default async function EditCategoryPage({ params, searchParams }: Params) {
-  await requireUser("/studio/login");
+  const me = await requireUser("/studio/login");
+  const isOwner = me.role === "owner";
   const { id } = await params;
   const { saved } = await searchParams;
   const cat = await sql.get<Cat>("SELECT * FROM categories WHERE id = ?", [Number(id)]);
@@ -68,9 +69,9 @@ export default async function EditCategoryPage({ params, searchParams }: Params)
       </PageHead>
       <CategoryForm tops={availableParents} category={cat} />
       <div style={{ height: 24 }} />
-      <FilterEditor categoryId={cat.id} filters={filters} />
+      {isOwner && <FilterEditor categoryId={cat.id} filters={filters} />}
       <ProductMapper categoryId={cat.id} categoryName={cat.name} mapped={mapped} available={assignable} />
-      <DeleteCategory categoryId={cat.id} categoryName={cat.name} blastRadius={blastRadius} />
+      {isOwner && <DeleteCategory categoryId={cat.id} categoryName={cat.name} blastRadius={blastRadius} />}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { bustProducts, bustInventory } from "../../../lib/storefront/cache";
 import { z } from "zod";
-import { requireUser } from "../../../lib/admin/session";
+import { requireRole, requireUser } from "../../../lib/admin/session";
 import {
   upsertProduct, deleteProduct, setStatus, getProduct, setInventory,
   type ProductInput,
@@ -91,6 +91,8 @@ export async function saveProductAction(_prev: ProductSaveState, fd: FormData): 
   const v = parsed.data;
 
   const exists = !!(await getProduct(v.slug));
+  // Staff may edit existing products; creating one is owner-only.
+  if (!exists && me.role !== "owner") return { error: "Only the owner can add new products." };
   const deliveryMin = v.delivery_min_days === "" || v.delivery_min_days === undefined ? null : Number(v.delivery_min_days);
   const deliveryMax = v.delivery_max_days === "" || v.delivery_max_days === undefined ? null : Number(v.delivery_max_days);
   const input: ProductInput = {
@@ -224,7 +226,7 @@ export async function saveProductAction(_prev: ProductSaveState, fd: FormData): 
 }
 
 export async function deleteProductAction(fd: FormData): Promise<void> {
-  const me = await requireUser("/studio/login");
+  const me = await requireRole("owner"); // staff: edit + stock only
   const slug = String(fd.get("slug") ?? "");
   if (!slug) return;
   await deleteProduct(slug);
@@ -235,7 +237,7 @@ export async function deleteProductAction(fd: FormData): Promise<void> {
 }
 
 export async function archiveProductAction(fd: FormData): Promise<void> {
-  const me = await requireUser("/studio/login");
+  const me = await requireRole("owner"); // staff: edit + stock only
   const slug = String(fd.get("slug") ?? "");
   const status = String(fd.get("status") ?? "archived") as "active" | "draft" | "archived";
   if (!slug) return;
@@ -247,7 +249,7 @@ export async function archiveProductAction(fd: FormData): Promise<void> {
 }
 
 export async function duplicateProductAction(fd: FormData): Promise<void> {
-  const me = await requireUser("/studio/login");
+  const me = await requireRole("owner"); // staff: edit + stock only
   const slug = String(fd.get("slug") ?? "");
   if (!slug) return;
   const src = await getProduct(slug);

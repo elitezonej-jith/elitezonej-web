@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FlashSale } from "../../../../lib/admin/repos/flash-sales";
 
-function timeLeft(ends: string): string {
-  const now = Date.now();
-  const t = new Date(ends.replace(" ", "T")).getTime();
+function timeLeft(ends: string | Date, now: number): string {
+  const t = new Date(ends).getTime();
+  if (Number.isNaN(t)) return "";
   let s = Math.max(0, Math.floor((t - now) / 1000));
   const d = Math.floor(s / 86400); s -= d * 86400;
   const h = Math.floor(s / 3600);  s -= h * 3600;
@@ -15,12 +15,22 @@ function timeLeft(ends: string): string {
 }
 
 export default function FlashSaleBanner({ sale }: { sale: FlashSale }) {
-  const [tick, setTick] = useState(0);
+  // The countdown depends on the visitor's clock, so it is rendered only after
+  // mount (rendering it on the server caused a hydration mismatch), and the
+  // 1 s ticker pauses while the tab is hidden.
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    const i = setInterval(() => setTick((x) => x + 1), 1000);
-    return () => clearInterval(i);
+    let id: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      setNow(Date.now());
+      if (!id) id = setInterval(() => setNow(Date.now()), 1000);
+    };
+    const stop = () => { if (id) { clearInterval(id); id = undefined; } };
+    const onVisibility = () => (document.hidden ? stop() : start());
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { stop(); document.removeEventListener("visibilitychange", onVisibility); };
   }, []);
-  void tick;
   return (
     <section style={{
       padding: "14px 5vw",
@@ -31,7 +41,7 @@ export default function FlashSaleBanner({ sale }: { sale: FlashSale }) {
       <strong style={{ fontWeight: 600 }}>{sale.title}</strong>
       {sale.subtitle && <span style={{ opacity: 0.86 }}>· {sale.subtitle}</span>}
       <span style={{ background: "#7A1C1C", padding: "3px 10px", borderRadius: 999, fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: "0.04em" }}>
-        {timeLeft(sale.ends_at)}
+        {now === null ? "\u00a0" : timeLeft(sale.ends_at, now)}
       </span>
       {sale.promo_code && (
         <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: "0.06em", background: "rgba(250,247,242,0.1)", padding: "3px 10px", borderRadius: 999 }}>

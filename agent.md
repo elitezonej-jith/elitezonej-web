@@ -8,10 +8,10 @@
 - Seeding data (`db:seed`, inserting/updating rows)
 - Modifying `lib/admin/db.ts`, schema files, or seed files
 - Directly querying or mutating the database via scripts
-- Changing `DB_DRIVER`, `DATABASE_URL`, or any DB-related env vars
+- Changing `DATABASE_URL` or any DB-related env vars
 - Altering repo files (`lib/admin/repos/*`) in ways that change query behavior
 
-Local and production share the same Neon Postgres database. Any write is a production write.
+Local development uses a local PostgreSQL database; production uses Neon. Never point a local `DATABASE_URL` at the production database — if it is, every write is a production write.
 
 Before any DB-related change, you MUST:
 

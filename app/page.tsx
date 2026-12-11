@@ -8,8 +8,8 @@ import { WHATSAPP_DISPLAY } from "@/lib/contact";
 // background at most every 60 s, and /studio saves that affect it call
 // revalidatePath("/") / updateTag("homepage"), so edits show straight away.
 // Nothing on this page reads cookies or headers; cart/wishlist are client-side.
-// The build prerenders "/" once, so DB_DRIVER=postgres + DATABASE_URL must be
-// available to the build (they are for Production; Preview lacks DB_DRIVER).
+// The build prerenders "/" once, so DATABASE_URL must be available to the
+// build and point at a migrated, seeded database.
 export const revalidate = 60;
 
 export const metadata: Metadata = {

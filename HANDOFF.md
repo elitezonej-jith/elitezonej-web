@@ -6,26 +6,13 @@ redirects (308) to the matching `/studio/*` page.
 
 ## 1. Run it locally
 
-```bash
-npm ci
-npm run dev                  # http://localhost:3000   (SQLite file: data/admin.db, auto-created + seeded)
-# or containerised:
-docker compose up --build    # http://localhost:3000   (data in named volumes)
-```
+PostgreSQL only — see README.md "Quick start" (create DB → `.env.local` →
+`npm run db:migrate` → `npm run db:seed -- --demo` → `npm run dev`).
+Console login: `http://localhost:3000/studio/login` with the
+`SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` you seeded (optional staff account
+via `SEED_STAFF_*`). There are **no built-in default accounts or passwords**.
 
-Console login: `http://localhost:3000/studio/login`
-
-| Role  | Email                  | Example password | Sees |
-|-------|------------------------|------------------|------|
-| Owner | `admin@elitezonej.com`  | `Admin@123`      | Everything: **Finance**, **Team**, task assignment, offers & flash sales, brand settings, activity log |
-| Staff | `studio@elitezonej.com` | `Studio@123`     | Day-to-day floor: **My tasks**, inventory/stock, products, categories, banners, notices, homepage, media, orders (no revenue), bespoke leads, customers |
-
-These are **example passwords created on first boot only**. Override with
-`ADMIN_BOOTSTRAP_PASSWORD` / `STAFF_BOOTSTRAP_PASSWORD` before the first start,
-or reset them in the console (Owner → **Team** → Reset). Change them before
-anything is public.
-
-## 2. What changed (this branch: `feat/unified-console`)
+## 2. Console overview (merged from `feat/unified-console`)
 
 - **One console, two views.** One login page, one session cookie. Role decides the
   nav *and* is enforced server-side on every owner-only page/action
@@ -47,37 +34,18 @@ anything is public.
 
 ## 3. Architecture in one minute
 
-- Data access: `lib/admin/repos/*` → `sql` client in `lib/admin/db.ts`
-  (driver-agnostic: SQLite now, Postgres via `DB_DRIVER=postgres`).
+- Data access: `lib/admin/repos/*` → `sql` client in `lib/admin/db.ts` →
+  postgres.js (`lib/db/sql.ts`). Schema: `migrations/0001…0015`.
 - Auth: bcrypt + DB-backed sessions (`ezj_admin_session`, 30 days, httpOnly).
-  No middleware auth; each page calls its own guard.
-- New table `tasks`: SQLite creates it lazily in `lib/admin/repos/tasks.ts`
-  (so ring-fenced `db.ts` was not touched). **Postgres: `migrations/0013_tasks.sql`.**
-- Ring-fenced files (payments, checkout, orders repo, `db.ts`) were **not modified**.
+  `proxy.ts` only checks cookie presence; each page/action calls its own guard.
 
-## 4. Moving to production (your part)
+## 4. Moving to production
 
-1. **Database.** Provision pooled Postgres. Set `DB_DRIVER=postgres`, `DATABASE_URL`.
-   `node db/migrate.mjs` (applies `migrations/0001…0013`). Seed owner via
-   `SEED_OWNER_EMAIL/PASSWORD` + `node db/seed.mjs`; use `db/import-from-sqlite.mjs`
-   to carry the local data over. Follow `docs/postgres-migration-plan.md`.
-   Note `lib/db/sql.ts` is the dormant Postgres adapter — activating it is the
-   approved migration task; run `node db/verify.mjs` afterwards.
-2. **Secrets.** `CHECKOUT_TOKEN_SECRET` (≥16 chars, stable), Razorpay keys +
-   `RAZORPAY_WEBHOOK_SECRET`, Firebase (phone OTP), Resend. Template: `.env.example`.
-   `NEXT_PUBLIC_RAZORPAY_KEY_ID` is a **build arg**.
-3. **Image.** `docker build -t elitezonej .` (multi-stage, node 22, non-root,
-   healthcheck). Needs persistent volumes for `/app/data` (only while on SQLite)
-   and `/app/public/uploads` — or move uploads to Vercel Blob / object storage.
-4. **Proxy/TLS** in front (port 3000). Rate limiting is in-memory per instance:
-   move to Redis/edge if you run more than one replica (also the login limiter).
-5. **Serverless caution.** On Vercel without Postgres the DB is in-memory and live
-   payments are disabled by design (`isEphemeralPersistence()`). Do not go live there
-   without `DB_DRIVER=postgres`.
-6. **Rotate** both example passwords; delete the `studio@` / `admin@` defaults if
-   real accounts are created (`ensureDefaultAdmin` recreates them only if absent
-   when *both* are missing — remove the seed logic or env-gate it for prod).
-7. Webhook URL for Razorpay: `/api/webhooks/razorpay`.
+Follow **DEPLOY.md**. In short: `npm run db:migrate` against the target DB,
+seed the owner (`SEED_OWNER_*`), set `CHECKOUT_TOKEN_SECRET` + Razorpay +
+Firebase + Resend, build with the DB reachable, run one instance. The server
+refuses to start in production with missing required settings
+(`instrumentation.ts`). Razorpay webhook: `/api/webhooks/razorpay`.
 
 ## 5. Verification performed (local, `next dev`, real browser)
 
@@ -121,3 +89,14 @@ Found by an end-to-end owner-console → storefront test against a production bu
 - **Settings:** fields the storefront does not read yet are labelled "not shown on the storefront yet".
 - **Catalogue cap** raised 500 → 5000 with a console warning when hit. **Still open:** `/collection` ships the whole catalogue to the browser; add server-side pagination before the catalogue grows large.
 - `bustProducts()` / `bustSettings()` now also bust the homepage cache tag, so new admin actions cannot leave the homepage stale.
+
+## 8. December 2026 — production hardening (branch `feat/postgres-only`)
+
+- PostgreSQL only (SQLite removed). Migrations 0014–0018 (0018 = query indexes: foreign keys, LOWER(email), trigram indexes for console search). Seed requires `SEED_OWNER_*`; no default passwords.
+- India time everywhere (DB session `Asia/Kolkata`, `lib/time.ts`).
+- One app instance by design (see DEPLOY.md "Single-server design").
+- Order emails via a transactional outbox (`email_outbox` + trigger, worker in `lib/email/`).
+- `/collection` paginated in SQL (24 per page, URL params). Search runs on a Postgres full-text and trigram index.
+- Staff: edit + stock only. Create, delete, duplicate and publish of products and categories, and the category-filter editor, are owner-only.
+- Customers: Google sign-in; set or change a password from the account page (signs out other devices).
+- Security: CSP and security headers, production startup config check, setup page off in production, guest-account takeover and OTP brute-force closed.

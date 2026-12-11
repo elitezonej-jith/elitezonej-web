@@ -1,17 +1,75 @@
-# Local, self-contained run of the whole product (storefront + owner/staff console).
-#   docker compose up --build        ->  http://localhost:3000
-#   Console login:                      http://localhost:3000/studio/login
+# Self-contained local/staging run: PostgreSQL + the app.
 #
-# Data lives in named volumes, so it survives `docker compose down` / rebuilds:
-#   ezj_data     -> /app/data            (SQLite database)
-#   ezj_uploads  -> /app/public/uploads  (uploaded product / banner images)
-# Wipe everything with:  docker compose down -v
+# First run (the app build prerenders the homepage, so the DB must be
+# migrated and seeded BEFORE the web image is built):
+#
+#   cp .env.example .env            # fill in SEED_OWNER_EMAIL / SEED_OWNER_PASSWORD etc.
+#   docker compose up -d db
+#   docker compose run --rm setup   # migrate + seed (idempotent; safe to re-run)
+#   docker compose build web        # build reaches the DB through the host port
+#   docker compose up -d web        # -> http://localhost:3000  (/studio/login)
+#
+# Later deploys:  docker compose run --rm setup && docker compose build web && docker compose up -d web
+# Wipe everything: docker compose down -v
+#
+# Data lives in named volumes:
+#   ezj_pg       -> PostgreSQL data
+#   ezj_uploads  -> /app/public/uploads (product / banner images, when Blob is not used)
+
+x-db-env: &db-env
+  POSTGRES_USER: ${POSTGRES_USER:-ezj}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  POSTGRES_DB: ${POSTGRES_DB:-elitezonej}
+
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: elitezonej-db
+    environment: *db-env
+    # Published on loopback only, so the image build (network: host) can reach it.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ezj_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: apply migrations, then seed (owner from SEED_OWNER_*, catalogue
+  # and homepage only if empty). Uses the light `tools` stage — no app build.
+  setup:
+    build:
+      context: .
+      target: tools
+    image: elitezonej-tools:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-ezj}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-elitezonej}
+    command: ["npm", "run", "db:setup"]
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["setup"]
+
   web:
     build:
       context: .
+      target: runner
+      network: host
       args:
-        NEXT_PUBLIC_RAZORPAY_KEY_ID: ""
+        NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-}
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:-}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+      secrets:
+        - database_url
     image: elitezonej:local
     container_name: elitezonej-web
     ports:
@@ -21,17 +79,20 @@ services:
         required: false
     environment:
       NODE_ENV: production
-      DB_DRIVER: sqlite
-      # Example credentials for the first boot only — CHANGE THEM, or use the
-      # Team page to reset passwords after first login. See HANDOFF.md.
-      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-Admin@123}
-      STAFF_BOOTSTRAP_PASSWORD: ${STAFF_BOOTSTRAP_PASSWORD:-Studio@123}
-      CHECKOUT_TOKEN_SECRET: ${CHECKOUT_TOKEN_SECRET:-local-dev-secret-change-me-please}
+      DATABASE_URL: postgres://${POSTGRES_USER:-ezj}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-elitezonej}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
     volumes:
-      - ezj_data:/app/data
       - ezj_uploads:/app/public/uploads
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
+secrets:
+  # Build-time only: the host-side URL of the db service (loopback port above).
+  database_url:
+    environment: BUILD_DATABASE_URL
+
 volumes:
-  ezj_data:
+  ezj_pg:
   ezj_uploads:

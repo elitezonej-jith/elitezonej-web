@@ -1,0 +1,31 @@
+/* ─────────────────────────────────────────────────────────────────────
+   /search — results page extras. The header, toolbar, grid, cards and
+   pagination reuse the collection styles (app/styles/collection.css).
+   Namespace: .search-page-*
+   ───────────────────────────────────────────────────────────────────── */
+
+.search-page-form { max-width: 560px; margin: var(--s-4) 0 0; }
+.search-page-label { color: var(--ink-3); }
+.search-page-row { display: flex; gap: var(--s-3); align-items: stretch; }
+.search-page-row input { flex: 1; min-width: 0; }
+.search-page-row input::-webkit-search-cancel-button { display: none; }
+.search-page-row .btn { flex: 0 0 auto; }
+
+.search-page-empty {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 12vh var(--pad-x-d) 20vh;
+  text-align: center;
+}
+.search-page-empty h1 {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 4vw, 32px);
+  margin-bottom: var(--s-3);
+}
+.search-page-empty p { color: var(--ink-3); margin-bottom: var(--s-5); }
+.search-page-empty .search-page-form { margin: 0 auto var(--s-6); text-align: left; }
+.search-page-cats { display: flex; flex-wrap: wrap; gap: var(--s-3); justify-content: center; }
+
+@media (max-width: 720px) {
+  .search-page-empty { padding: 8vh var(--pad-x-m) 14vh; }
+}

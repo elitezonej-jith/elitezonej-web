@@ -13,6 +13,37 @@ function getResend(): Resend {
 
 const FROM = process.env.EMAIL_FROM ?? "Elite Zone J <onboarding@resend.dev>";
 
+export function emailConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY);
+}
+
+/**
+ * Send one transactional email. Throws on failure (callers retry).
+ * `idempotencyKey` makes Resend drop a duplicate send of the same message
+ * (e.g. a retry after a timeout that actually succeeded).
+ */
+export async function sendEmail(msg: {
+  to: string | string[];
+  subject: string;
+  html: string;
+  text: string;
+  idempotencyKey?: string;
+  replyTo?: string;
+}): Promise<void> {
+  const { error } = await getResend().emails.send(
+    {
+      from: FROM,
+      to: msg.to,
+      subject: msg.subject,
+      html: msg.html,
+      text: msg.text,
+      ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+    },
+    msg.idempotencyKey ? { idempotencyKey: msg.idempotencyKey } : undefined,
+  );
+  if (error) throw new Error(`Resend: ${error.name}: ${error.message}`);
+}
+
 export async function sendOtpEmail(to: string, code: string): Promise<void> {
   await getResend().emails.send({
     from: FROM,

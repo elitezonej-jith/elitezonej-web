@@ -3,13 +3,10 @@ import { useActionState, useState } from "react";
 import { saveNoticeAction, type NoticeSaveState } from "../../actions/notices";
 import Switch from "../../components/Switch";
 import type { Notice } from "../../../../lib/admin/repos/notices";
+import { toDateTimeLocal } from "../../../../lib/admin/format";
 
 const initial: NoticeSaveState = {};
 
-function dateLocalForInput(iso: string | null): string {
-  if (!iso) return "";
-  return iso.replace(" ", "T").slice(0, 16);
-}
 
 export default function NoticeForm({ notice }: { notice?: Notice }) {
   const [state, action, pending] = useActionState(saveNoticeAction, initial);
@@ -96,12 +93,12 @@ export default function NoticeForm({ notice }: { notice?: Notice }) {
             <label className="stu-field">
               <span className="stu-field__label">Start at</span>
               <input name="starts_at" type="datetime-local"
-                     defaultValue={dateLocalForInput(notice?.starts_at ?? null)} className="stu-input" />
+                     defaultValue={toDateTimeLocal(notice?.starts_at ?? null)} className="stu-input" />
             </label>
             <label className="stu-field">
               <span className="stu-field__label">End at</span>
               <input name="ends_at" type="datetime-local"
-                     defaultValue={dateLocalForInput(notice?.ends_at ?? null)} className="stu-input" />
+                     defaultValue={toDateTimeLocal(notice?.ends_at ?? null)} className="stu-input" />
             </label>
           </div>
           <label className="stu-field">

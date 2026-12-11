@@ -2,7 +2,7 @@ import Link from "next/link";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { fmtINR } from "@/lib/format";
-import { requireCustomer } from "../../lib/storefront/session";
+import { requireCustomer, getPasswordMode } from "../../lib/storefront/session";
 import { getCustomerOrdersByEmail } from "../../lib/admin/repos/customers";
 import { listAddressesForCustomer } from "../../lib/admin/repos/addresses";
 import AccountClient from "./AccountClient";
@@ -17,6 +17,8 @@ export default async function AccountPage() {
   const me = await requireCustomer();
   const orders = await getCustomerOrdersByEmail(me.email);
   const addresses = await listAddressesForCustomer(me.id);
+  // "change" | "set" | "reauth" — derived server-side; the hash never leaves the server.
+  const passwordMode = await getPasswordMode(me.id);
 
   return (
     <>
@@ -26,6 +28,7 @@ export default async function AccountPage() {
           customer={{ firstName: me.first_name, lastName: me.last_name, email: me.email, phone: me.phone ?? "", city: me.city ?? "" }}
           orders={orders.map(o => ({ id: o.id, status: o.status, total: o.total, created_at: o.created_at }))}
           addresses={addresses}
+          passwordMode={passwordMode}
         />
       </main>
       <Footer />

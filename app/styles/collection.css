@@ -96,7 +96,10 @@
   color: var(--ink);
 }
 .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.filter-chips button {
+.filter-chips button,
+.filter-chips a {
+  display: inline-block;
+  text-decoration: none;
   background: transparent;
   border: 1px solid var(--paper-3);
   color: var(--ink-2);
@@ -107,8 +110,30 @@
   cursor: pointer;
   transition: all var(--d-fast) var(--ease);
 }
-.filter-chips button:hover { border-color: var(--ink); color: var(--ink); }
-.filter-chips button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.filter-chips button:hover,
+.filter-chips a:hover { border-color: var(--ink); color: var(--ink); }
+.filter-chips button.on,
+.filter-chips a.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.filters a:focus-visible,
+.filters button:focus-visible,
+.filters input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.price-form { display: flex; flex-direction: column; gap: var(--s-2); }
+.price-apply,
+.sort-apply {
+  align-self: flex-start;
+  appearance: none;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-transform: uppercase;
+  padding: var(--s-1) var(--s-3);
+  cursor: pointer;
+  transition: background var(--d-fast) var(--ease), color var(--d-fast) var(--ease);
+}
+.price-apply:hover,
+.sort-apply:hover { background: var(--ink); color: var(--paper); }
 .price-row { display: flex; gap: var(--s-2); }
 .price-row input { font-family: var(--font-mono); font-size: 12px; padding: 8px 10px; }
 .clear-link {
@@ -340,13 +365,25 @@
   .cat-header .signed { display: none; }
 }
 
-/* ── Pagination ── */
+/* ── Pagination (server-driven, link-based: app/components/storefront/Pagination.tsx) ── */
+#collection-results { scroll-margin-top: 104px; } /* clears the sticky header, same offset as .filters */
+.grid[data-pending] { opacity: 0.6; transition: opacity var(--d-fast) var(--ease); }
 .pagination {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-7) 0 var(--s-5);
+}
+.pg-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .pg-btn {
   appearance: none;
@@ -356,16 +393,19 @@
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
+  text-decoration: none;
   width: 36px;
   height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 180ms, border-color 180ms;
+  transition: background var(--d-fast), border-color var(--d-fast);
 }
-.pg-btn:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-4); }
-.pg-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.pg-btn:hover:not(:disabled):not(.pg-disabled):not(.pg-active) { background: var(--paper-2); border-color: var(--ink-4); }
+.pg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pg-btn:disabled,
+.pg-disabled { opacity: 0.3; cursor: not-allowed; }
 .pg-active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .pg-active:hover { background: var(--ink); }
 .pg-ellipsis { font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); }
@@ -377,6 +417,11 @@
   letter-spacing: 0.04em;
   padding-bottom: var(--s-3);
 }
+/* 375px: prev + 5 numbers + 2 gaps + next must fit on one row. */
+@media (max-width: 480px) {
+  .pg-list { gap: var(--s-1); }
+  .pg-btn { width: 32px; height: 32px; font-size: 12px; }
+}
 
 /* Dynamic filter types */
 .filter-colors { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -386,4 +431,6 @@
 .color-swatch__label { font-size: 10px; color: var(--ink-2); text-transform: capitalize; }
 .filter-sizes { display: flex; flex-wrap: wrap; gap: 6px; }
 .size-pill { min-width: 36px; padding: 6px 10px; border: 1px solid var(--ink-4, #ddd); border-radius: 4px; background: var(--paper-1, #fff); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .15s; }
+a.color-swatch,
+a.size-pill { text-decoration: none; color: var(--ink); }
 .size-pill.on { background: var(--ink-1, #1a1a1a); color: #fff; border-color: var(--ink-1, #1a1a1a); }

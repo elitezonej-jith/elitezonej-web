@@ -12,6 +12,24 @@ jobs:
   lighthouse:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ezj
+          POSTGRES_PASSWORD: ezj
+          POSTGRES_DB: elitezonej
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ezj -d elitezonej"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://ezj:ezj@localhost:5432/elitezonej
+      # CI-only throwaway values (not secrets).
+      CHECKOUT_TOKEN_SECRET: ci-only-checkout-token-secret-0123456789
+      SEED_OWNER_EMAIL: ci-owner@example.com
+      SEED_OWNER_PASSWORD: ci-only-owner-password
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +40,12 @@ jobs:
 
       - run: npm ci
 
-      # No DB_DRIVER here, so the app uses its built-in SQLite seed data.
+      - run: npm run typecheck
+
+      # Schema + catalogue + homepage + sample orders. The build prerenders
+      # the homepage from this database.
+      - run: npm run db:migrate
+      - run: npm run db:seed -- --demo
       - run: npm run build
 
       - name: Start production server

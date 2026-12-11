@@ -97,7 +97,7 @@ export default function OrderControls({ id, status, notes, couriers, tracking, i
             )}
             {tracking.shipped_at && (
               <span suppressHydrationWarning style={{ fontSize: 12, color: "var(--stu-text-3)" }}>
-                Shipped {new Date(tracking.shipped_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                Shipped {new Date(tracking.shipped_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}
               </span>
             )}
             {isShipped && (

@@ -6,16 +6,13 @@ import { IconPlus, IconTrash } from "../../components/Icons";
 import type { Promotion } from "../../../../lib/admin/types";
 import type { OfferTarget } from "../../../../lib/admin/repos/offer-targets";
 import type { Product } from "../../../../lib/admin/types";
+import { toDateTimeLocal } from "../../../../lib/admin/format";
 
 const initial: OfferSaveState = {};
 
 type TargetRow = { target_type: "all" | "category" | "product"; target_id: string };
 type Cat = { id: number; name: string; slug: string; parent_id: number | null };
 
-function dateLocalForInput(iso: string | null): string {
-  if (!iso) return "";
-  return iso.replace(" ", "T").slice(0, 16);
-}
 
 export default function OfferForm({
   promo, targets = [], products, categories, isFeatured = false,
@@ -136,11 +133,11 @@ export default function OfferForm({
               <div className="stu-row">
                 <label className="stu-field">
                   <span className="stu-field__label">Start at</span>
-                  <input name="starts_at" type="datetime-local" defaultValue={dateLocalForInput(promo?.starts_at ?? null)} className="stu-input" />
+                  <input name="starts_at" type="datetime-local" defaultValue={toDateTimeLocal(promo?.starts_at ?? null)} className="stu-input" />
                 </label>
                 <label className="stu-field">
                   <span className="stu-field__label">End at</span>
-                  <input name="ends_at" type="datetime-local" defaultValue={dateLocalForInput(promo?.ends_at ?? null)} className="stu-input" />
+                  <input name="ends_at" type="datetime-local" defaultValue={toDateTimeLocal(promo?.ends_at ?? null)} className="stu-input" />
                 </label>
               </div>
               <label className="stu-field">

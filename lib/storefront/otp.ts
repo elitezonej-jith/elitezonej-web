@@ -83,3 +83,10 @@ export async function verifyOtp(
   await sql.run("UPDATE otp_codes SET used = 1 WHERE id = ?", [row.id]);
   return true;
 }
+
+/** Cancel every unused code for an email (after too many wrong guesses). */
+export async function invalidateOtps(email: string): Promise<void> {
+  await sql.run("UPDATE otp_codes SET used = 1 WHERE email = ? AND used = 0", [
+    email.toLowerCase().trim(),
+  ]);
+}

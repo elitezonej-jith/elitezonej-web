@@ -1,7 +1,7 @@
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
-This version (Next.js 16.2.4) has breaking changes — APIs, conventions, and
+This version (Next.js 16.5.x) has breaking changes — APIs, conventions, and
 file structure may all differ from your training data. Read the relevant guide
 in `node_modules/next/dist/docs/` before writing any Next.js code. Heed
 deprecation notices.
@@ -29,10 +29,10 @@ no CSS Modules, no utility classes.
   assignment, offers, flash sales, settings); staff see their own tasks and
   day-to-day pages. `proxy.ts` 308-redirects every `/admin/*` URL to `/studio/*`.
 - API routes: `app/api/studio/` (upload, category-filters), `app/api/webhooks/razorpay/`,
-  plus storefront helpers (`img`, `search-index`, `reviews/eligibility`, `keep-warm`).
+  plus storefront helpers (`img`, `search`, `reviews/eligibility`, `keep-warm`, `cron/email-outbox`).
 - Server actions: `app/**/actions/` and `app/**/actions.ts` (marked
   `"use server"`). Data access goes through `lib/admin/repos/*` (`server-only`; go through the
-  `sql` client in `lib/admin/db.ts`, SQLite locally, Postgres via `DB_DRIVER=postgres`).
+  `sql` client in `lib/admin/db.ts`; PostgreSQL is the only database).
 - Auth is two-layer. `proxy.ts` only checks that a session cookie exists
   (redirects to `/studio/login` or `/login`); it does NOT validate the session
   or role. Each page Server Component and server action must still call
@@ -42,27 +42,28 @@ no CSS Modules, no utility classes.
 ## Ring-fenced: payments, orders, persistence (do NOT refactor without approval)
 These files encode money-safety and security invariants. Do not restructure,
 "clean up", or change their control flow without explicit user approval:
-- `lib/admin/db.ts` (DB singleton + ephemeral fallback)
-- `lib/storefront/payments/` (Razorpay + ephemeral guard)
+- `lib/admin/db.ts`, `lib/db/sql.ts` (Postgres client + durable-persistence gate)
+- `lib/storefront/payments/` (Razorpay + durability gate)
 - `lib/storefront/checkout.ts` (server-side pricing — never trust client prices)
 - `lib/storefront/checkout-token.ts` (HMAC token closing the order-receipt IDOR)
 - `app/checkout/actions.ts`
 - `app/api/webhooks/razorpay/route.ts` (idempotent; reconciles amount)
 - `lib/admin/repos/orders.ts`, `repos/payments.ts`, `repos/webhook-events.ts`
 
-Known constraint (already by design — do not "fix"): on Vercel/serverless the
-SQLite file can't persist, so `lib/admin/db.ts` falls back to an in-memory DB
-that resets on cold start. Live payments are intentionally hard-disabled in that
-mode via `isEphemeralPersistence()`. `lib/db/sql.ts` is the driver-agnostic SQL layer
-imported by `lib/admin/db.ts`; Postgres is selected with `DB_DRIVER=postgres`
-(see HANDOFF.md and `migrations/`). Changing it is an approved task, not a casual change.
+Database: **PostgreSQL only** (no SQLite / in-memory fallback). Schema changes
+go in a new `migrations/NNNN_name.sql` (idempotent, `BEGIN/COMMIT`, records
+itself in `schema_migrations`); never edit an applied migration. `npm run
+db:migrate` / `db:seed` — see DEPLOY.md. Live payments are only taken when
+`isDurablePersistence()` confirms the migrated database is reachable
+(fail-closed) — that gate is by design, do not remove it. Timestamps come back
+from `sql` as ISO strings; BIGINT ids may be strings — wrap in `Number()`.
 
 ## Performance rules (the storefront must stay fast on phones)
 CI runs Lighthouse (mobile) on every pull request and fails below the budget
 in `lighthouserc.json`. Background: docs/performance-strategy.md. Do not:
 - Pass large data from a server component into every page. Anything only
   some visitors need (e.g. the search index) is fetched on demand from an
-  API route (`/api/search-index`).
+  API route (e.g. `/api/search`, `/api/reviews/eligibility`).
 - Call React state setters on every animation frame. Write per-frame values
   to a CSS variable on a ref instead.
 - Run `requestAnimationFrame`/`setInterval` loops while the element is off

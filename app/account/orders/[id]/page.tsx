@@ -6,6 +6,7 @@ import { fmtINR } from "@/lib/format";
 import { requireCustomer } from "../../../../lib/storefront/session";
 import { getOrder, getOrderItems } from "../../../../lib/admin/repos/orders";
 import "../../../styles/orders.css";
+import { fmtDate as istFmtDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -28,11 +29,8 @@ function statusLabel(s: string): string {
 }
 
 function fmtDate(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const s = istFmtDate(iso);
+  return s === "—" ? "" : s;
 }
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {

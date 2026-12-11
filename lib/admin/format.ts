@@ -1,3 +1,4 @@
+import { fmtDate, fmtDateTime } from "../time";
 // Currency, date, etc. formatters used across the admin panel.
 
 export function rupees(n: number): string {
@@ -15,36 +16,17 @@ export function rupeesShort(n: number): string {
   return rupees(n);
 }
 
-// Timestamp inputs differ by driver: SQLite returns TEXT ("2026-05-22 10:38:00")
-// while postgres.js returns a JS Date for timestamptz columns. Normalize both
-// (plus epoch numbers) to a Date here so callers never touch raw string methods.
+// Dates are shown in India time; see lib/time.ts.
 type DateInput = string | Date | number | null | undefined;
 
-function toDate(value: DateInput): Date | null {
-  if (value == null) return null;
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-  if (typeof value === "number") {
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-  const s = String(value);
-  const d = new Date(s.replace(" ", "T") + (s.endsWith("Z") || s.includes("T") ? "" : "Z"));
-  return Number.isNaN(d.getTime()) ? null : d;
-}
+export { toDateTimeLocal } from "../time";
 
 export function dateShort(iso: DateInput): string {
-  const d = toDate(iso);
-  if (!d) return "—";
-  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(d);
+  return fmtDate(iso);
 }
 
 export function dateTime(iso: DateInput): string {
-  const d = toDate(iso);
-  if (!d) return "—";
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric", month: "short", year: "numeric",
-    hour: "numeric", minute: "2-digit",
-  }).format(d);
+  return fmtDateTime(iso);
 }
 
 export function deltaPct(now: number, prior: number): { delta: "up" | "down" | "flat"; label: string } {

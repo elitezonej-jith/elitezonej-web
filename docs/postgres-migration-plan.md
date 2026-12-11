@@ -1,5 +1,7 @@
 # Postgres Migration Plan — elitezonej
 
+> **Historical (Dec 2026):** the app is now PostgreSQL-only — SQLite, the in-memory fallback and `DB_DRIVER` were removed. Current instructions: `DEPLOY.md`, `README.md`. Parts of this document describe the old setup.
+
 **Status:** foundation landed (inert) · **Author:** backend audit follow-up · **Date:** 2026-05-17
 
 ## 0. Progress

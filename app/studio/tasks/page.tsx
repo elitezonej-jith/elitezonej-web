@@ -10,6 +10,7 @@ import EmptyState from "../components/EmptyState";
 import { FlashToast } from "../components/Toast";
 import { dateShort } from "../../../lib/admin/format";
 import TaskForm from "./TaskForm";
+import { istDay } from "../../../lib/time";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tasks · Console" };
@@ -27,7 +28,7 @@ const typeLabel = (t: string) => TASK_TYPES.find((x) => x.value === t)?.label ??
 
 function overdue(t: TaskRow) {
   return !!t.due_date && (t.status === "open" || t.status === "in_progress") &&
-    t.due_date < new Date().toISOString().slice(0, 10);
+    t.due_date < istDay();
 }
 
 export default async function TasksPage({ searchParams }: SP) {

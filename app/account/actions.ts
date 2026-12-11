@@ -18,7 +18,7 @@ import {
   destroyCustomerSession,
   purgeExpiredCustomerSessions,
 } from "../../lib/admin/repos/customer-auth";
-import { createAndSendOtp, verifyOtp } from "../../lib/storefront/otp";
+import { createAndSendOtp, invalidateOtps, verifyOtp } from "../../lib/storefront/otp";
 import { logAudit } from "../../lib/admin/repos/audit";
 import { sql } from "../../lib/admin/db";
 
@@ -106,6 +106,13 @@ export async function signUpAction(_prev: AuthState, fd: FormData): Promise<Auth
   } catch (err) {
     if ((err as Error).message === "ACCOUNT_EXISTS") {
       return { error: "An account with this email already exists. Please sign in.", values: submitted };
+    }
+    if ((err as Error).message === "GUEST_EXISTS") {
+      return {
+        error:
+          "You've shopped with this email before. Sign in with an email code (or Google) to open your account — you can then set a password from your account page.",
+        values: submitted,
+      };
     }
     throw err;
   }
@@ -226,10 +233,23 @@ export async function verifyOtpAction(_prev: OtpState, fd: FormData): Promise<Ot
     return { step: "code", email, error: "Enter the 6-digit code." };
   }
 
+  // Brute-force guard: a 6-digit code has 900k values, so cap wrong guesses
+  // per email (and per IP). When the per-email budget is spent, every
+  // outstanding code for that email is cancelled in the database, so the
+  // limit holds even across server instances.
+  const { ip: verifyIp } = await reqMeta();
+  const ipLimit = rateLimit(`otp-verify-ip:${verifyIp}`, 30, 15 * 60 * 1000);
+  const emailLimit = rateLimit(`otp-verify:${email}`, 5, 15 * 60 * 1000);
+  if (!ipLimit.ok || !emailLimit.ok) {
+    await invalidateOtps(email);
+    return { step: "email", email, error: "Too many wrong codes. Request a new code." };
+  }
+
   const valid = await verifyOtp(email, code);
   if (!valid) {
     return { step: "code", email, error: "Invalid or expired code. Try again." };
   }
+  resetRateLimit(`otp-verify:${email}`);
 
   // Find or create customer
   let account = await getCustomerAuthByEmail(email);

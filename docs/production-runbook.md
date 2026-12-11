@@ -1,5 +1,7 @@
 # Production Runbook — Elite Zone J
 
+> **Historical (Dec 2026):** the app is now PostgreSQL-only — SQLite, the in-memory fallback and `DB_DRIVER` were removed. Current instructions: `DEPLOY.md`, `README.md`. Parts of this document describe the old setup.
+
 Living document. **Phase 1 below is the owner-run prerequisite that blocks all
 migration coding.** Phases 2–5 (code) are filled in as they land. The Rollback
 section is authoritative now. Strategy: `docs/postgres-migration-plan.md`.

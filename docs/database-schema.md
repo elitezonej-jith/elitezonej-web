@@ -1,5 +1,7 @@
 # Database Schema — commerce additions (schema-v3)
 
+> **Historical (Dec 2026):** the app is now PostgreSQL-only — SQLite, the in-memory fallback and `DB_DRIVER` were removed. Current instructions: `DEPLOY.md`, `README.md`. Parts of this document describe the old setup.
+
 Applied idempotently after v1/v2 by `applyV3()` in `lib/admin/db.ts` (same per-statement, ALTER-guarded approach as `applyV2`).
 
 ## Existing tables reused

@@ -21,7 +21,8 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ slug: string }>; searchParams: Promise<{ saved?: string; flash?: string }> };
 
 export default async function ProductEditorPage({ params, searchParams }: Params) {
-  await requireUser("/studio/login");
+  const me = await requireUser("/studio/login");
+  const isOwner = me.role === "owner";
   const { slug } = await params;
   const product = await getProduct(slug);
   if (!product) notFound();
@@ -52,22 +53,27 @@ export default async function ProductEditorPage({ params, searchParams }: Params
                 back={{ href: "/studio/products", label: "Back to products" }}>
         <StatusTag status={product.status} />
         <Link href={`/products/${slug}`} target="_blank" className="stu-btn stu-btn--ghost">View on store ↗</Link>
-        <form action={duplicateProductAction}>
-          <input type="hidden" name="slug" value={slug} />
-          <button type="submit" className="stu-btn stu-btn--ghost">Duplicate</button>
-        </form>
-        {product.status === "active" ? (
-          <form action={archiveProductAction}>
-            <input type="hidden" name="slug" value={slug} />
-            <input type="hidden" name="status" value="draft" />
-            <button type="submit" className="stu-btn stu-btn--ghost">Move to draft</button>
-          </form>
-        ) : (
-          <form action={archiveProductAction}>
-            <input type="hidden" name="slug" value={slug} />
-            <input type="hidden" name="status" value="active" />
-            <button type="submit" className="stu-btn stu-btn--brand">Publish</button>
-          </form>
+        {/* Duplicate / publish / draft are owner-only; staff edit + stock. */}
+        {isOwner && (
+          <>
+            <form action={duplicateProductAction}>
+              <input type="hidden" name="slug" value={slug} />
+              <button type="submit" className="stu-btn stu-btn--ghost">Duplicate</button>
+            </form>
+            {product.status === "active" ? (
+              <form action={archiveProductAction}>
+                <input type="hidden" name="slug" value={slug} />
+                <input type="hidden" name="status" value="draft" />
+                <button type="submit" className="stu-btn stu-btn--ghost">Move to draft</button>
+              </form>
+            ) : (
+              <form action={archiveProductAction}>
+                <input type="hidden" name="slug" value={slug} />
+                <input type="hidden" name="status" value="active" />
+                <button type="submit" className="stu-btn stu-btn--brand">Publish</button>
+              </form>
+            )}
+          </>
         )}
       </PageHead>
 
@@ -83,7 +89,7 @@ export default async function ProductEditorPage({ params, searchParams }: Params
 
       <div style={{ height: 32 }} />
 
-      <ProductDangerZone slug={slug} name={product.name} />
+      {isOwner && <ProductDangerZone slug={slug} name={product.name} />}
     </div>
   );
 }

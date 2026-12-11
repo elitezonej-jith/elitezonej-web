@@ -1,5 +1,7 @@
 # Backend Architecture
 
+> **Historical (Dec 2026):** the app is now PostgreSQL-only — SQLite, the in-memory fallback and `DB_DRIVER` were removed. Current instructions: `DEPLOY.md`, `README.md`. Parts of this document describe the old setup.
+
 ## Principles
 Extend the existing, hardened pattern rather than re-platform:
 - **Data access:** `"server-only"` repo modules in `lib/admin/repos/*` over `better-sqlite3` (`getDb()`), prepared statements, no ORM.
