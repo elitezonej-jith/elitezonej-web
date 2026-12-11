@@ -1,21 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
-import path from "node:path";
-import fs from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { put } from "@vercel/blob";
 import { SESSION_COOKIE, getSessionUser } from "../../../../lib/admin/auth";
 import { recordAsset } from "../../../../lib/admin/repos/media-assets";
+import { saveFile } from "../../../../lib/storage/local";
 
 export const runtime = "nodejs";
 
-// Storage backend: Vercel Blob when BLOB_READ_WRITE_TOKEN is set (prod + any
-// preview that has the integration), otherwise fall back to the local
-// `public/uploads/` filesystem (dev). Same call shape either way — only
-// `recordAsset.path` differs (relative path locally, absolute https URL on
-// Blob). The PDP / Studio image renderers accept either.
-const USE_BLOB = !!process.env.BLOB_READ_WRITE_TOKEN;
+// Storage backend: local disk (UPLOAD_DIR, served at /media/...) by default.
+// Vercel Blob only when explicitly chosen with STORAGE_DRIVER=blob — a stray
+// BLOB_READ_WRITE_TOKEN alone must not send uploads to a third-party store.
+const USE_BLOB =
+  process.env.STORAGE_DRIVER === "blob" && !!process.env.BLOB_READ_WRITE_TOKEN;
 
 const SAFE_FOLDER = /^[a-z0-9_-]+(\/[a-z0-9_-]+)*$/i;
 const ALLOWED_MIME = new Set([
@@ -134,11 +132,7 @@ export async function POST(req: NextRequest) {
     });
     publicPath = blob.url;
   } else {
-    const dirAbs = path.resolve(process.cwd(), "public", "uploads", folder);
-    await fs.mkdir(dirAbs, { recursive: true });
-    const outAbs = path.join(dirAbs, filename);
-    await fs.writeFile(outAbs, out.data);
-    publicPath = `/uploads/${folder}/${filename}`;
+    publicPath = await saveFile(`uploads/${folder}/${filename}`, out.data);
   }
 
   await recordAsset({

@@ -33,3 +33,6 @@ build
 docs
 *.md
 !README.md
+
+# Local photo storage — lives on a volume, never baked into the image
+storage

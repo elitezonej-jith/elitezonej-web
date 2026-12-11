@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
 import { ALLOWED_IMAGE_WIDTHS, BLOB_HOST } from "@/lib/image-widths";
+import { keyFromMediaUrl, readFile as readStoredFile } from "@/lib/storage/local";
 
 // Self-hosted image resizer. Vercel's Image Optimization is off (Hobby quota),
 // so without this every phone downloaded the full-size original. The loader
@@ -34,7 +35,7 @@ function cacheSet(key: string, v: Buffer): void {
 }
 const IMMUTABLE = "public, max-age=31536000, s-maxage=31536000, immutable";
 const MAX_PIXELS = 24_000_000;
-const LOCAL_PREFIXES = ["/generated/", "/uploads/"];
+const LOCAL_PREFIXES = ["/generated/", "/uploads/", "/media/"];
 
 function resolveSource(raw: string, origin: string): string | null {
   if (raw.startsWith("/")) {
@@ -69,11 +70,21 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   try {
-    const res = await fetch(src, { cache: "no-store" });
-    if (!res.ok) throw new Error(`source ${res.status}`);
-    const len = Number(res.headers.get("content-length") ?? 0);
-    if (len > MAX_INPUT_BYTES) throw new Error("source too large");
-    const input = Buffer.from(await res.arrayBuffer());
+    // Photos in local storage are read straight from disk; everything else
+    // (committed /generated, /uploads, legacy Blob URLs) over HTTP.
+    const mediaKey = keyFromMediaUrl(raw);
+    let input: Buffer;
+    if (mediaKey) {
+      const file = await readStoredFile(mediaKey);
+      if (!file) throw new Error("source 404");
+      input = file;
+    } else {
+      const res = await fetch(src, { cache: "no-store" });
+      if (!res.ok) throw new Error(`source ${res.status}`);
+      const len = Number(res.headers.get("content-length") ?? 0);
+      if (len > MAX_INPUT_BYTES) throw new Error("source too large");
+      input = Buffer.from(await res.arrayBuffer());
+    }
     if (input.length > MAX_INPUT_BYTES) throw new Error("source too large");
 
     const img = sharp(input, { failOn: "truncated", limitInputPixels: MAX_PIXELS });
