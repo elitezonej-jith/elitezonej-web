@@ -41,7 +41,19 @@ export function checkProductionEnv(env: Env): { errors: string[]; warnings: stri
     errors.push("NEXT_PUBLIC_RAZORPAY_KEY_ID must equal RAZORPAY_KEY_ID.");
   }
   if (set.length === 0) {
-    warnings.push("Razorpay keys are not set — checkout runs in offline mode (orders saved as pending).");
+    // Without keys the store would fall back to the simulated payment —
+    // which marks orders paid with no money. Refuse, unless explicitly a
+    // sandbox (CI's Lighthouse run, a local `next start`).
+    if (env.ALLOW_SANDBOX_PAYMENTS === "1") {
+      warnings.push("Razorpay keys are not set — ALLOW_SANDBOX_PAYMENTS=1, checkout uses the simulated payment. Never do this on the live site.");
+    } else {
+      errors.push(
+        "Razorpay keys are not set (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET). " +
+          "Set them, or ALLOW_SANDBOX_PAYMENTS=1 for a non-live sandbox.",
+      );
+    }
+  } else if (env.ALLOW_SANDBOX_PAYMENTS === "1") {
+    warnings.push("ALLOW_SANDBOX_PAYMENTS=1 has no effect while Razorpay keys are set — remove it.");
   }
 
   if (!has("RESEND_API_KEY")) warnings.push("RESEND_API_KEY is not set — emails (OTP codes) cannot be sent.");

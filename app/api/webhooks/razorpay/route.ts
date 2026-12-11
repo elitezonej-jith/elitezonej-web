@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyWebhookSignature, amountMatches } from "../../../../lib/storefront/payments/razorpay";
 import { getPaymentByProviderOrderId } from "../../../../lib/admin/repos/payments";
-import { markOrderPaymentFailed, markOrderRefunded } from "../../../../lib/admin/repos/orders";
+import { markOrderPaymentFailed, recordRefund } from "../../../../lib/admin/repos/orders";
 import { recordWebhookEvent, forgetWebhookEvent } from "../../../../lib/admin/repos/webhook-events";
 import { settleCapturedPayment } from "../../../../lib/storefront/payments/settle";
 import { logAudit } from "../../../../lib/admin/repos/audit";
@@ -10,11 +10,27 @@ import { logAudit } from "../../../../lib/admin/repos/audit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// A wrong RAZORPAY_WEBHOOK_SECRET rejects every event silently — exactly how
+// the live site went without webhooks. Say so loudly (at most every 10 min, so
+// junk traffic can't flood the log); the Finance page also flags a webhook
+// silence via the reconciliation report.
+let lastSigWarn = 0;
+function warnInvalidSignature(hasSig: boolean) {
+  const now = Date.now();
+  if (now - lastSigWarn < 10 * 60 * 1000) return;
+  lastSigWarn = now;
+  console.error(
+    `[razorpay-webhook] rejected an event with ${hasSig ? "an invalid" : "no"} signature. ` +
+      "If Razorpay sent it, RAZORPAY_WEBHOOK_SECRET does not match the secret set on the webhook in the Razorpay dashboard.",
+  );
+}
+
 export async function POST(req: NextRequest) {
   const raw = await req.text();
   const sig = req.headers.get("x-razorpay-signature") ?? "";
 
   if (!verifyWebhookSignature(raw, sig)) {
+    warnInvalidSignature(!!sig);
     return NextResponse.json({ error: "invalid signature" }, { status: 400 });
   }
 
@@ -110,10 +126,18 @@ export async function POST(req: NextRequest) {
               ? "order_refunded_webhook"
               : r.kind === "refund_in_progress"
                 ? "order_refund_concurrent_webhook"
-                : "order_paid_webhook_failed",
+                : r.kind === "closed"
+                  ? "payment_on_closed_order"
+                  : "order_paid_webhook_failed",
         entity: "order",
         entity_id: payment.order_id,
-        payload: { event: event.event, result: r.kind, error: "error" in r ? r.error : undefined },
+        payload: {
+          event: event.event,
+          result: r.kind,
+          payment_id: paymentId,
+          reason: r.kind === "refunded" ? r.reason : undefined,
+          error: "error" in r ? r.error : undefined,
+        },
       });
       // Transient failure or a refund that didn't go through: un-record the
       // event and return 5xx so Razorpay retries (it backs off for ~24h).
@@ -124,20 +148,28 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Full refund issued from the Razorpay dashboard → reflect it on the order
-  // so Admin doesn't keep showing it as paid. Partial refunds are only logged.
+  // Refunds — from the Razorpay dashboard, the console, or an automatic
+  // out-of-stock refund. Recorded once per refund id; partial refunds add up,
+  // and the order turns 'refunded' once they cover the whole payment.
   if (event.event === "refund.processed" && providerOrderId) {
     const re = event.payload?.refund?.entity;
     const payment = await getPaymentByProviderOrderId(providerOrderId);
-    if (payment && re) {
-      const full = amountMatches(payment.amount, Number(re.amount ?? 0));
-      const changed = full ? await markOrderRefunded(payment.order_id) : false;
+    if (payment && re?.id && Number(re.amount) > 0) {
+      const r = await recordRefund({
+        orderId: payment.order_id,
+        refundId: re.id,
+        amountPaise: Number(re.amount),
+        source: "webhook",
+      });
       await logAudit({
         user_id: null,
-        action: full ? "order_refunded_dashboard" : "order_partial_refund",
+        action: r.fullyRefunded ? "order_refunded_dashboard" : "order_partial_refund",
         entity: "order",
         entity_id: payment.order_id,
-        payload: { refund_id: re.id, refund_paise: re.amount, payment_id: re.payment_id, status_changed: changed },
+        payload: {
+          refund_id: re.id, refund_paise: re.amount, payment_id: re.payment_id,
+          recorded: r.recorded, status_changed: r.orderChanged,
+        },
       });
     }
   }

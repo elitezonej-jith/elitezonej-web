@@ -10,8 +10,9 @@ export type FinanceSummary = {
   days: number;
   gross: number;          // value of all non-cancelled orders in the window
   grossPrior: number;     // same, previous window of equal length
-  collected: number;      // payment_status = 'paid'
-  pending: number;        // not cancelled, not yet paid
+  collected: number;      // money held: payment_status = 'paid' (any order status)
+  pending: number;        // not cancelled, payment_status = 'pending'
+  refunded: number;       // money given back (sum of recorded refunds)
   cancelled: number;      // value of cancelled orders (lost revenue)
   discounts: number;      // promo/flash discounts given on non-cancelled orders
   shipping: number;       // shipping charged on non-cancelled orders
@@ -34,15 +35,13 @@ const n = (v: unknown) => Number(v ?? 0);
 export async function getFinanceSummary(days: number): Promise<FinanceSummary> {
   const from = iso(days);
   const prior = iso(days * 2);
-  const [cur, prev, cancelled, gst, stock] = await Promise.all([
+  const [cur, prev, cancelled, gst, stock, money] = await Promise.all([
     sql.get<Record<string, number | string>>(
       `SELECT COALESCE(SUM(total),0) AS gross,
-              COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total ELSE 0 END),0) AS collected,
-              COALESCE(SUM(CASE WHEN payment_status <> 'paid' THEN total ELSE 0 END),0) AS pending,
+              COALESCE(SUM(CASE WHEN payment_status = 'pending' THEN total ELSE 0 END),0) AS pending,
               COALESCE(SUM(discount),0) AS discounts,
               COALESCE(SUM(shipping),0) AS shipping,
-              COUNT(*) AS orders,
-              COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN 1 ELSE 0 END),0) AS paid_orders
+              COUNT(*) AS orders
          FROM orders WHERE status <> 'cancelled' AND created_at >= ?`,
       [from],
     ),
@@ -67,6 +66,16 @@ export async function getFinanceSummary(days: number): Promise<FinanceSummary> {
          FROM inventory i JOIN products p ON p.slug = i.product_slug
         WHERE p.status = 'active'`,
     ),
+    // Money actually held / given back — counted on every order, cancelled
+    // ones included (a cancelled order can still hold money until refunded).
+    sql.get<Record<string, number | string>>(
+      `SELECT COALESCE(SUM(CASE WHEN o.payment_status = 'paid' THEN o.total ELSE 0 END),0) AS collected,
+              COALESCE(SUM(CASE WHEN o.payment_status = 'paid' THEN 1 ELSE 0 END),0) AS paid_orders,
+              COALESCE((SELECT SUM(p.refunded_paise) FROM payments p JOIN orders o2 ON o2.id = p.order_id
+                         WHERE o2.created_at >= ?),0) / 100 AS refunded
+         FROM orders o WHERE o.created_at >= ?`,
+      [from, from],
+    ),
   ]);
   const orders = n(cur?.orders);
   const gross = n(cur?.gross);
@@ -74,14 +83,15 @@ export async function getFinanceSummary(days: number): Promise<FinanceSummary> {
     days,
     gross,
     grossPrior: n(prev?.gross),
-    collected: n(cur?.collected),
+    collected: n(money?.collected),
     pending: n(cur?.pending),
+    refunded: Math.round(n(money?.refunded)),
     cancelled: n(cancelled?.v),
     discounts: n(cur?.discounts),
     shipping: n(cur?.shipping),
     gst: n(gst?.v),
     orders,
-    paidOrders: n(cur?.paid_orders),
+    paidOrders: n(money?.paid_orders),
     aov: orders ? Math.round(gross / orders) : 0,
     stockValue: n(stock?.value),
     stockUnits: n(stock?.units),

@@ -6,6 +6,7 @@ import { requireUser } from "../../../lib/admin/session";
 import { sql } from "../../../lib/admin/db";
 import { logAudit } from "../../../lib/admin/repos/audit";
 import { bustInventory, bustProducts } from "../../../lib/storefront/cache";
+import { moveStock } from "../../../lib/admin/repos/stock";
 
 const ItemSchema = z.object({
   product_slug: z.string().min(1),
@@ -25,7 +26,7 @@ const WalkInSchema = z.object({
   subtotal: z.number().min(0),
   discount: z.number().min(0),
   tax: z.number().min(0),
-  total: z.number().min(0),
+  total: z.number().positive("The order total must be more than ₹0."),
   payment_method: z.enum(["cash", "card", "upi", "pending"]),
   notes: z.string().optional(),
 });
@@ -105,72 +106,62 @@ export async function createWalkInOrderAction(_prev: WalkInState, fd: FormData):
     v.notes ? v.notes : null,
   ].filter(Boolean).join(" · ");
 
-  // Create order
-  await sql.run(
-    `INSERT INTO orders (
-       id, customer_id, status, payment_status, subtotal, discount, shipping,
-       tax, total, currency, promo_code, email, phone, ship_name, ship_line1,
-       ship_line2, ship_city, ship_state, ship_pincode, ship_country, notes
-     ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'INR', NULL, ?, ?, ?, '', '', '', '', '', 'India', ?)`,
-    [
-      orderId, customerId, orderStatus, paymentStatus,
-      v.subtotal, v.discount, v.tax, v.total,
-      email, v.customer_phone, v.customer_name, noteText,
-    ],
-  );
-
-  // Insert order items (with per-item GST snapshot from product's gst_rate)
-  for (const item of v.items) {
-    // Look up the product's GST rate (default 5% if not found)
-    const prod = await sql.get<{ gst_rate: number }>(
-      "SELECT gst_rate FROM products WHERE slug = ?",
-      [item.product_slug],
+  // One transaction for the whole sale: the order, its lines, the payment
+  // record, the stock movement and the customer's totals all land together
+  // or not at all.
+  await sql.tx(async (t) => {
+    await t.run(
+      `INSERT INTO orders (
+         id, customer_id, status, payment_status, subtotal, discount, shipping,
+         tax, total, currency, promo_code, email, phone, ship_name, ship_line1,
+         ship_line2, ship_city, ship_state, ship_pincode, ship_country, notes
+       ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'INR', NULL, ?, ?, ?, '', '', '', '', '', 'India', ?)`,
+      [
+        orderId, customerId, orderStatus, paymentStatus,
+        v.subtotal, v.discount, v.tax, v.total,
+        email, v.customer_phone, v.customer_name, noteText,
+      ],
     );
-    const gstRate = prod?.gst_rate ?? 5;
-    const gstAmount = Math.round((item.unit_price * item.qty * gstRate) / 100);
 
-    await sql.run(
-      `INSERT INTO order_items (order_id, product_slug, qty, unit_price, size, colour, is_fabric, gst_rate, gst_amount)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [orderId, item.product_slug, item.qty, item.unit_price, item.size, item.colour, item.is_fabric ? 1 : 0, gstRate, gstAmount],
+    // Order lines (with per-item GST snapshot from the product's gst_rate)
+    for (const item of v.items) {
+      const prod = await t.get<{ gst_rate: number }>(
+        "SELECT gst_rate FROM products WHERE slug = ?",
+        [item.product_slug],
+      );
+      const gstRate = prod?.gst_rate ?? 5;
+      const gstAmount = Math.round((item.unit_price * item.qty * gstRate) / 100);
+      await t.run(
+        `INSERT INTO order_items (order_id, product_slug, qty, unit_price, size, colour, is_fabric, gst_rate, gst_amount)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [orderId, item.product_slug, item.qty, item.unit_price, item.size, item.colour, item.is_fabric ? 1 : 0, gstRate, gstAmount],
+      );
+    }
+
+    // Payment record — cash / UPI / card taken at the counter, or "created"
+    // when the customer will pay later. Every order has one to reconcile.
+    const method = v.payment_method === "pending" ? null : v.payment_method;
+    await t.run(
+      `INSERT INTO payments (id, order_id, provider, provider_order_id, provider_payment_id, amount, currency, status, method)
+       VALUES (?, ?, 'offline', NULL, ?, ?, 'INR', ?, ?)`,
+      [
+        `pay_${randomUUID().replace(/-/g, "").slice(0, 20)}`, orderId,
+        method ? `walkin:${method}` : null, v.total, paymentStatus === "paid" ? "paid" : "created", method,
+      ],
     );
-  }
 
-  // Deduct stock (best-effort for walk-in — don't block the sale)
-  // Skip custom/bespoke items (product_slug === "custom") — they have no inventory
-  try {
-    await sql.tx(async (t) => {
-      for (const item of v.items) {
-        if (item.product_slug === "custom" || item.product_slug.startsWith("custom:")) continue; // bespoke service — no stock
-        if (item.is_fabric) {
-          if (item.colour) {
-            await t.run(
-              "UPDATE fabric_colours SET stock_meters = MAX(0, stock_meters - ?) WHERE product_slug = ? AND name = ?",
-              [item.qty, item.product_slug, item.colour],
-            );
-            await t.run(
-              "UPDATE fabric_meta SET stock_meters_total = MAX(0, stock_meters_total - ?) WHERE product_slug = ?",
-              [item.qty, item.product_slug],
-            );
-          }
-        } else if (item.size) {
-          await t.run(
-            "UPDATE inventory SET stock = MAX(0, stock - ?), oos_flag = CASE WHEN stock - ? <= 0 THEN 1 ELSE 0 END WHERE product_slug = ? AND size = ?",
-            [item.qty, item.qty, item.product_slug, item.size],
-          );
-        }
-      }
-    });
-  } catch {
-    // Stock deduction failed — log but don't block the order
-    console.warn(`[walk-in] Stock deduction failed for order ${orderId} — manual adjustment needed`);
-  }
+    // The goods leave the shop now, paid or not (bespoke lines have no stock).
+    // Never blocks the sale: stock is clamped at zero.
+    await moveStock(t, v.items, -1);
 
-  // Update customer totals
-  await sql.run(
-    "UPDATE customers SET total_orders = total_orders + 1, total_spent = total_spent + ? WHERE id = ?",
-    [v.total, customerId],
-  );
+    // Lifetime totals count paid orders only (a later edit to "paid" adds it).
+    if (paymentStatus === "paid") {
+      await t.run(
+        "UPDATE customers SET total_orders = total_orders + 1, total_spent = total_spent + ? WHERE id = ?",
+        [v.total, customerId],
+      );
+    }
+  });
 
   // Audit
   await logAudit({
@@ -201,7 +192,7 @@ const UpdateWalkInSchema = z.object({
   subtotal: z.number().min(0),
   discount: z.number().min(0),
   tax: z.number().min(0),
-  total: z.number().min(0),
+  total: z.number().positive("The order total must be more than ₹0."),
   payment_method: z.enum(["cash", "card", "upi", "pending"]),
   notes: z.string().optional(),
 });
@@ -226,6 +217,21 @@ export async function updateWalkInOrderAction(_prev: UpdateWalkInState, fd: Form
   const v = parsed.data;
   const email = v.customer_email || `walkin-${v.customer_phone.replace(/\D/g, "")}@placeholder.local`;
   const paymentStatus = v.payment_method === "pending" ? "pending" : "paid";
+
+  // Only open walk-in orders can be edited here. Online orders were priced
+  // and paid through checkout; refunded / cancelled / shipped orders are
+  // closed (editing them would rewrite money already settled).
+  const current = await sql.get<{ status: string; payment_status: string; notes: string | null }>(
+    "SELECT status, payment_status, notes FROM orders WHERE id = ?",
+    [v.order_id],
+  );
+  if (!current) return { error: "Order not found." };
+  if (!(current.notes ?? "").startsWith("Walk-in")) {
+    return { error: "Only walk-in orders can be edited here." };
+  }
+  if (["cancelled", "shipped", "fulfilled"].includes(current.status) || current.payment_status === "refunded") {
+    return { error: "This order is closed (cancelled, shipped or refunded) and can't be edited." };
+  }
 
   const noteText = [
     `Walk-in · ${v.payment_method.toUpperCase()}`,
@@ -252,8 +258,11 @@ export async function updateWalkInOrderAction(_prev: UpdateWalkInState, fd: Form
     tax: v.tax,
     total: v.total,
     payment_status: paymentStatus,
+    payment_method: v.payment_method,
     notes: noteText,
   });
+  bustInventory();
+  bustProducts();
 
   await logAudit({
     user_id: me.id,

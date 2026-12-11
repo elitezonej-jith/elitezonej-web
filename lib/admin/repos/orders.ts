@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { sql } from "../db";
 import { upsertCustomer } from "./customers";
+import { moveStock } from "./stock";
 import type { Order, OrderItem, OrderStatus, Courier } from "../types";
 import type { PricedLine, Pricing } from "../../storefront/checkout";
 
@@ -112,6 +113,8 @@ export type UpdateOrderData = {
   tax: number;
   total: number;
   payment_status: "pending" | "paid";
+  /** cash / upi / card for a paid walk-in; "pending" when not yet paid. */
+  payment_method?: string;
   notes: string;
 };
 
@@ -121,6 +124,15 @@ export async function updateOrder(id: string, data: UpdateOrderData): Promise<vo
   const lastName = nameParts.slice(1).join(" ") || "";
 
   await sql.tx(async (t) => {
+    const before = await t.get<{ customer_id: number; total: number; payment_status: string }>(
+      "SELECT customer_id, total, payment_status FROM orders WHERE id = ?",
+      [id],
+    );
+    if (!before) throw new Error("Order not found.");
+    const oldItems = await t.all<{
+      product_slug: string; size: string | null; colour: string | null; qty: number; is_fabric: number;
+    }>("SELECT product_slug, size, colour, qty, is_fabric FROM order_items WHERE order_id = ?", [id]);
+
     // Update order row
     await t.run(
       `UPDATE orders SET
@@ -136,23 +148,33 @@ export async function updateOrder(id: string, data: UpdateOrderData): Promise<vo
     );
 
     // Update customer record
-    const order = await t.get<{ customer_id: number }>(
-      "SELECT customer_id FROM orders WHERE id = ?", [id],
+    await t.run(
+      "UPDATE customers SET first_name = ?, last_name = ?, phone = ? WHERE id = ?",
+      [firstName, lastName, data.customer_phone, before.customer_id],
     );
-    if (order) {
+    if (data.customer_email && !data.customer_email.includes("@placeholder.local")) {
       await t.run(
-        "UPDATE customers SET first_name = ?, last_name = ?, phone = ? WHERE id = ?",
-        [firstName, lastName, data.customer_phone, order.customer_id],
+        "UPDATE customers SET email = ? WHERE id = ?",
+        [data.customer_email, before.customer_id],
       );
-      if (data.customer_email && !data.customer_email.includes("@placeholder.local")) {
-        await t.run(
-          "UPDATE customers SET email = ? WHERE id = ?",
-          [data.customer_email, order.customer_id],
-        );
-      }
     }
 
-    // Replace line items
+    // Lifetime totals count paid orders only: move by the difference.
+    const wasPaid = before.payment_status === "paid";
+    const nowPaid = data.payment_status === "paid";
+    const dOrders = (nowPaid ? 1 : 0) - (wasPaid ? 1 : 0);
+    const dSpent = (nowPaid ? data.total : 0) - (wasPaid ? Number(before.total) : 0);
+    if (dOrders !== 0 || dSpent !== 0) {
+      await t.run(
+        `UPDATE customers SET total_orders = GREATEST(0, total_orders + ?),
+                              total_spent = GREATEST(0, total_spent + ?) WHERE id = ?`,
+        [dOrders, dSpent, before.customer_id],
+      );
+    }
+
+    // Replace line items, moving stock: the old lines go back on the shelf,
+    // the new ones come off it.
+    await moveStock(t, oldItems, 1);
     await t.run("DELETE FROM order_items WHERE order_id = ?", [id]);
     for (const item of data.items) {
       await t.run(
@@ -160,6 +182,30 @@ export async function updateOrder(id: string, data: UpdateOrderData): Promise<vo
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [id, item.product_slug, item.qty, item.unit_price, item.size, item.colour, item.is_fabric ? 1 : 0],
       );
+    }
+    await moveStock(t, data.items, -1);
+
+    // Keep the offline payment record in step with the order.
+    const method = data.payment_method && data.payment_method !== "pending" ? data.payment_method : null;
+    const upd = await t.run(
+      `UPDATE payments SET amount = ?, status = ?, method = COALESCE(?, method),
+              provider_payment_id = CASE WHEN ? THEN COALESCE(provider_payment_id, ?) ELSE NULL END,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE order_id = ? AND provider = 'offline' AND status IN ('created', 'paid')`,
+      [data.total, nowPaid ? "paid" : "created", method, nowPaid, method ? `walkin:${method}` : null, id],
+    );
+    if (upd.count === 0) {
+      const exists = await t.get("SELECT 1 AS x FROM payments WHERE order_id = ?", [id]);
+      if (!exists) {
+        await t.run(
+          `INSERT INTO payments (id, order_id, provider, provider_order_id, provider_payment_id, amount, currency, status, method)
+           VALUES (?, ?, 'offline', NULL, ?, ?, 'INR', ?, ?)`,
+          [
+            `pay_${randomUUID().replace(/-/g, "").slice(0, 20)}`, id,
+            nowPaid && method ? `walkin:${method}` : null, data.total, nowPaid ? "paid" : "created", method,
+          ],
+        );
+      }
     }
   });
 }
@@ -253,6 +299,11 @@ export async function createPendingOrder(args: {
   return id;
 }
 
+/** fulfilOrderPaid: the order was cancelled before the money arrived. */
+export const ORDER_CANCELLED_ERROR = "Order cancelled before payment";
+/** fulfilOrderPaid: the order is already settled another way (e.g. refunded). */
+export const ORDER_CLOSED_ERROR = "Order closed";
+
 export type FulfilResult =
   | { ok: true; alreadyPaid: boolean }
   | { ok: false; error: string };
@@ -282,22 +333,29 @@ export async function fulfilOrderPaid(
       );
       if (!order) return { ok: false, error: "Order not found." };
 
-      // Atomic claim (RF-9). The original code relied on SQLite's implicit
-      // single-writer serialization to make concurrent confirm+webhook calls
-      // safe; Postgres (READ COMMITTED) has no such guarantee, so without
-      // this two racing transactions could each pass a `payment_status` read
-      // check and double-decrement stock / double-bump customer & promo
-      // totals. This conditional UPDATE is the first write: the row lock it
-      // takes means exactly ONE transaction flips the order away from
-      // 'paid'; the loser sees count === 0 and returns an idempotent no-op
-      // having touched nothing. Predicate is `<> 'paid'` (not `= 'pending'`)
-      // to preserve the original behaviour exactly — only an already-paid
-      // order short-circuits; any other state still fulfils as before.
+      // Atomic claim (RF-9): the conditional UPDATE is the first write, so its
+      // row lock makes exactly ONE racing transaction (callback, webhook,
+      // sweep) flip the order to paid; the losers see count === 0 and change
+      // nothing. Only an unpaid (pending/failed), not-cancelled order can
+      // become paid — a refunded order must never be revived by a late
+      // "captured" event, and a payment for an order cancelled before payment
+      // is refunded by the caller instead of silently reviving the order.
       const claim = await t.run(
-        "UPDATE orders SET status = 'confirmed', payment_status = 'paid', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status <> 'paid'",
+        `UPDATE orders SET status = 'confirmed', payment_status = 'paid', updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND payment_status IN ('pending', 'failed') AND status <> 'cancelled'`,
         [orderId],
       );
-      if (claim.count === 0) return { ok: true, alreadyPaid: true };
+      if (claim.count === 0) {
+        const now = await t.get<{ status: string; payment_status: string }>(
+          "SELECT status, payment_status FROM orders WHERE id = ?",
+          [orderId],
+        );
+        if (!now || now.payment_status === "paid") return { ok: true, alreadyPaid: true };
+        if (now.status === "cancelled" && (now.payment_status === "pending" || now.payment_status === "failed")) {
+          return { ok: false, error: ORDER_CANCELLED_ERROR };
+        }
+        return { ok: false, error: `${ORDER_CLOSED_ERROR} (${now.payment_status})` };
+      }
 
       const items = await t.all<OrderItem>(
         "SELECT * FROM order_items WHERE order_id = ?",
@@ -503,12 +561,88 @@ export async function revertAutoRefundClaim(orderId: string, prevStatus: string)
 
 /** Reflects a full refund issued from the Razorpay dashboard. Fulfilment status
  *  is left alone — whether to cancel or recall the shipment is the admin's call. */
-export async function markOrderRefunded(orderId: string): Promise<boolean> {
-  const r = await sql.run(
-    "UPDATE orders SET payment_status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status = 'paid'",
+/**
+ * Records one refund against an order's payment — from the Razorpay webhook,
+ * the console, or an automatic out-of-stock refund. Idempotent per refund id;
+ * partial refunds add up. Once the refunded total covers the payment, the
+ * payment and (if it was paid) the order become 'refunded' and the customer's
+ * lifetime totals are reduced.
+ */
+export async function recordRefund(args: {
+  orderId: string;
+  refundId: string;
+  amountPaise: number;
+  source: "webhook" | "console" | "auto";
+}): Promise<{ recorded: boolean; fullyRefunded: boolean; orderChanged: boolean }> {
+  return sql.tx(async (t) => {
+    const pay = await t.get<{ id: string; amount: number; refunded_paise: number }>(
+      `SELECT id, amount, refunded_paise FROM payments
+        WHERE order_id = ? ORDER BY (status = 'paid') DESC, created_at DESC LIMIT 1`,
+      [args.orderId],
+    );
+    if (!pay) return { recorded: false, fullyRefunded: false, orderChanged: false };
+
+    const ins = await t.run(
+      `INSERT INTO payment_refunds (refund_id, payment_id, amount_paise, source)
+       VALUES (?, ?, ?, ?) ON CONFLICT (refund_id) DO NOTHING`,
+      [args.refundId, pay.id, Math.max(1, Math.round(args.amountPaise)), args.source],
+    );
+    let refunded = Number(pay.refunded_paise);
+    if (ins.count === 1) {
+      refunded += Math.max(1, Math.round(args.amountPaise));
+      await t.run(
+        "UPDATE payments SET refunded_paise = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [refunded, pay.id],
+      );
+    }
+    const full = refunded >= Math.round(Number(pay.amount) * 100);
+    let orderChanged = false;
+    if (full) {
+      await t.run(
+        "UPDATE payments SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [pay.id],
+      );
+      const o = await t.get<{ total: number; customer_id: number }>(
+        `UPDATE orders SET payment_status = 'refunded', updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND payment_status = 'paid' RETURNING total, customer_id`,
+        [args.orderId],
+      );
+      if (o) {
+        orderChanged = true;
+        await t.run(
+          `UPDATE customers SET total_orders = GREATEST(0, total_orders - 1),
+                                total_spent = GREATEST(0, total_spent - ?) WHERE id = ?`,
+          [o.total, o.customer_id],
+        );
+      }
+    }
+    return { recorded: ins.count === 1, fullyRefunded: full, orderChanged };
+  });
+}
+
+/**
+ * Console refund lock: flips the order's paid payment row to 'refunded' so a
+ * double click can't refund twice. Returns the row, or null if there is no
+ * paid payment (already refunded / never paid). Undo with releaseRefundClaim.
+ */
+export async function claimPaymentForRefund(orderId: string): Promise<{
+  id: string; provider: string; provider_payment_id: string | null; amount: number; refunded_paise: number;
+} | null> {
+  return sql.get(
+    `UPDATE payments SET status = 'refunded', updated_at = CURRENT_TIMESTAMP
+      WHERE id = (SELECT id FROM payments WHERE order_id = ? AND status = 'paid'
+                   ORDER BY created_at DESC LIMIT 1)
+        AND status = 'paid'
+      RETURNING id, provider, provider_payment_id, amount, refunded_paise`,
     [orderId],
   );
-  return r.count === 1;
+}
+
+export async function releaseRefundClaim(paymentId: string): Promise<void> {
+  await sql.run(
+    "UPDATE payments SET status = 'paid', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'refunded'",
+    [paymentId],
+  );
 }
 
 export async function markOrderPaymentFailed(orderId: string): Promise<void> {

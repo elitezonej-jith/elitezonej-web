@@ -23,4 +23,9 @@ export async function register(): Promise<void> {
   // shipping / owner-alert emails with retries.
   const { startEmailOutboxScheduler } = await import("./lib/email/scheduler");
   startEmailOutboxScheduler();
+
+  // Payment reconciliation — asks Razorpay about unsettled orders and
+  // settles money that was taken but never confirmed.
+  const { startPaymentReconcileScheduler } = await import("./lib/storefront/payments/scheduler");
+  startPaymentReconcileScheduler();
 }

@@ -17,6 +17,13 @@ export function activeProvider(): ProviderName {
   return razorpayConfigured() ? "razorpay" : "offline";
 }
 
+/** The no-keys sandbox (offline orders + simulated payment) is for
+ *  development. In production it is refused unless ALLOW_SANDBOX_PAYMENTS=1
+ *  (CI's Lighthouse run, a local `next start`). */
+export function sandboxPaymentsAllowed(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.ALLOW_SANDBOX_PAYMENTS === "1";
+}
+
 export type CreatedProviderOrder = {
   provider: ProviderName;
   providerOrderId: string | null;
@@ -40,6 +47,9 @@ export async function createProviderOrder(args: {
     }
     const o = await createRazorpayOrder(args);
     return { provider: "razorpay", providerOrderId: o.id, publicKey: publicKeyId() };
+  }
+  if (!sandboxPaymentsAllowed()) {
+    throw new Error("Online payments are not configured (Razorpay keys missing in production).");
   }
   return { provider: "offline", providerOrderId: null };
 }
